@@ -1,0 +1,353 @@
+/* TestKosh Admin — Main shell, sidebar aur top header */
+
+.admin-layout {
+  min-height: 100vh;
+  background: var(--tk-page);
+  color: var(--tk-text);
+}
+
+.admin-layout > .sidebar {
+  width: 252px;
+  min-width: 252px;
+  padding: 24px 15px;
+  background: var(--tk-sidebar);
+  color: var(--tk-text);
+  border-right: 1px solid rgba(255,255,255,.08);
+}
+
+.sidebar-brand {
+  min-width: 0;
+  gap: 11px;
+  padding: 7px 10px 28px;
+  cursor: pointer;
+}
+
+.sidebar-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 12px;
+  background: rgba(255,255,255,.12);
+}
+
+.sidebar-brand-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sidebar-brand-copy strong {
+  color: var(--tk-heading);
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.sidebar-brand-copy strong span {
+  color: #F97316;
+}
+
+.sidebar-brand-copy small {
+  color: var(--tk-muted);
+  font-size: 9px;
+  letter-spacing: 1.35px;
+}
+
+.sidebar-label {
+  margin-top: 12px;
+  padding: 0 12px 10px;
+  color: var(--tk-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.admin-layout .menu-item {
+  width: 100%;
+  min-height: 44px;
+  margin: 2px 0 5px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tk-text);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background .16s ease, border-color .16s ease;
+}
+
+.admin-layout .menu-item:hover {
+  background: rgba(255,255,255,.10);
+  color: var(--tk-heading);
+}
+
+.admin-layout .menu-item.active {
+  border-color: rgba(255,255,255,.14);
+  background: var(--tk-sidebar-hover);
+  color: var(--tk-heading);
+  box-shadow: inset 3px 0 var(--tk-primary);
+}
+
+.admin-layout .logout-button {
+  min-height: 44px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 10px;
+  background: rgba(255,255,255,.08);
+  color: var(--tk-danger-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dashboard-main {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(18px, 2.6vw, 34px);
+  background: var(--tk-page);
+  color: var(--tk-text);
+}
+
+.topbar {
+  min-width: 0;
+  margin-bottom: 22px;
+  padding: 0 0 17px;
+  border-bottom: 1px solid var(--tk-border);
+  background: transparent;
+}
+
+.topbar h2 {
+  color: var(--tk-heading);
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 750;
+  letter-spacing: -.35px;
+}
+
+.topbar p {
+  color: var(--tk-muted);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-email {
+  max-width: min(360px, 100%);
+  color: var(--tk-muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-theme-toggle {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--tk-border);
+  border-radius: 11px;
+  background: var(--tk-surface);
+  color: var(--tk-text);
+  cursor: pointer;
+}
+
+.admin-theme-toggle-copy {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+
+.admin-theme-toggle-copy strong {
+  font-size: 12px;
+}
+
+.admin-theme-toggle-copy small {
+  color: var(--tk-muted);
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+
+.admin-layout[data-admin-theme="dark"] > .sidebar {
+  background: var(--tk-sidebar);
+  border-right-color: var(--tk-border);
+}
+
+.admin-layout[data-admin-theme="dark"] .menu-item {
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .menu-item:hover {
+  background: var(--tk-sidebar-hover);
+  color: var(--tk-heading);
+}
+
+.admin-layout[data-admin-theme="dark"] .menu-item.active {
+  background: var(--tk-sidebar-hover);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-heading);
+  box-shadow: inset 3px 0 var(--tk-primary);
+}
+
+.admin-layout[data-admin-theme="dark"] .topbar {
+  border-color: var(--tk-border);
+}
+
+.admin-layout[data-admin-theme="dark"] .admin-theme-toggle {
+  background: var(--tk-surface-soft);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-text);
+}
+
+@media (max-width: 1100px) {
+  .admin-layout > .sidebar {
+    width: 220px;
+    min-width: 220px;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-layout {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .admin-layout > .sidebar {
+    width: 68px;
+    min-width: 68px;
+    padding: 16px 7px;
+  }
+
+  .sidebar-brand {
+    justify-content: center;
+    padding: 5px 0 22px;
+  }
+
+  .sidebar-brand-copy,
+  .sidebar-label,
+  .admin-layout .menu-item span,
+  .admin-layout .logout-button span {
+    display: none;
+  }
+
+  .admin-layout .menu-item,
+  .admin-layout .logout-button {
+    justify-content: center;
+    padding: 12px 5px;
+  }
+
+  .dashboard-main {
+    padding: 17px 14px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-layout > .sidebar {
+    width: 54px;
+    min-width: 54px;
+    padding-inline: 5px;
+  }
+
+  .dashboard-main {
+    padding: 13px 10px;
+  }
+
+  .admin-email {
+    font-size: 11px;
+  }
+}
+
+
+
+/* Workspace polish — consistent shell at common browser zoom levels. */
+.admin-layout {
+  align-items: stretch;
+  overflow-x: clip;
+}
+
+.admin-layout > .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  min-height: 100vh;
+  overflow-y: auto;
+  flex: 0 0 252px;
+}
+
+.admin-layout .dashboard-main {
+  flex: 1 1 0;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 32px);
+}
+
+.admin-layout .topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+}
+
+.admin-layout .topbar > div:first-child {
+  min-width: 180px;
+}
+
+.admin-layout .topbar-actions {
+  flex: 0 1 auto;
+}
+
+.admin-layout .sidebar-brand-copy,
+.admin-layout .sidebar-brand-copy strong,
+.admin-layout .sidebar-brand-copy small {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .admin-layout > .sidebar {
+    flex-basis: 220px;
+    width: 220px;
+    min-width: 220px;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-layout > .sidebar {
+    position: sticky;
+    flex: 0 0 68px;
+    height: 100vh;
+    min-height: 100vh;
+  }
+
+  .admin-layout .dashboard-main {
+    flex: 1 1 0;
+    width: calc(100% - 68px);
+    padding: 16px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-layout > .sidebar {
+    flex-basis: 54px;
+    width: 54px;
+    min-width: 54px;
+  }
+
+  .admin-layout .dashboard-main {
+    width: calc(100% - 54px);
+    padding: 12px 9px;
+  }
+}

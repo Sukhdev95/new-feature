@@ -1,0 +1,621 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'testkosh_theme.dart';
+
+import 'result_screen.dart';
+
+// Student के सभी Submitted Attempts की History
+class MyResultsScreen extends StatefulWidget {
+  const MyResultsScreen({super.key});
+
+  @override
+  State<MyResultsScreen> createState() => _MyResultsScreenState();
+}
+
+class _MyResultsScreenState extends State<MyResultsScreen> {
+  late Future<List<Map<String, dynamic>>> resultsFuture;
+  // पुराने Results में Test या Exam के नाम से Search करें।
+  String searchQuery = '';
+  // Search Field के Text को Clear Button से नियंत्रित करें
+  final TextEditingController searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    resultsFuture = loadResults();
+  }
+
+  // Login किए हुए Student के Attempts और संबंधित Exam/Test जानकारी लाएँ
+  Future<List<Map<String, dynamic>>> loadResults() async {
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('कृपया दोबारा Login करें।');
+    }
+
+    final response = await supabase
+        .from('test_attempts')
+        .select(
+          'id, user_id, test_id, started_at, submitted_at, created_at, '
+          'total_questions, attempted_questions, correct_answers, '
+          'wrong_answers, unanswered_questions, obtained_marks, '
+          'total_marks, time_taken_seconds, status',
+        )
+        .eq('user_id', user.id)
+        .eq('status', 'submitted')
+        // पहले Latest Submission, फिर Created Time के आधार पर क्रम
+        .order('submitted_at', ascending: false)
+        .order('created_at', ascending: false);
+
+    final attempts = (response as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+
+    if (attempts.isEmpty) return [];
+
+    // संबंधित Test IDs प्राप्त करें
+    final testIds = attempts
+        .map((item) => item['test_id'] as String?)
+        .whereType<String>()
+        .toSet()
+        .toList();
+
+    final Map<String, Map<String, dynamic>> testMap = {};
+    if (testIds.isNotEmpty) {
+      // मौजूदा subject-based schema में tests.exam_id उपलब्ध नहीं है।
+      // इसलिए केवल Test के मौजूद bilingual title और optional PYQ metadata लें।
+      final testResponse = await supabase
+          .from('tests')
+          .select('id, title, title_hi, title_en, original_exam_name')
+          .inFilter('id', testIds);
+
+      for (final item in testResponse as List) {
+        final test = Map<String, dynamic>.from(item as Map);
+        testMap[test['id'] as String] = test;
+      }
+    }
+
+    // प्रत्येक Test के कुल Attempts गिनें
+    final Map<String, int> totalAttemptsByTest = {};
+    for (final attempt in attempts) {
+      final testId = attempt['test_id'] as String?;
+      if (testId != null) {
+        totalAttemptsByTest[testId] = (totalAttemptsByTest[testId] ?? 0) + 1;
+      }
+    }
+
+    // Query नवीनतम पहले है; इसलिए पुराने Attempt को छोटा Number मिलेगा
+    final Map<String, int> seenAttemptsByTest = {};
+
+    return attempts.map((attempt) {
+      final testId = attempt['test_id'] as String?;
+      final test = testId == null ? null : testMap[testId];
+      final examName = test?['original_exam_name'] as String? ?? '';
+
+      int attemptNumber = 1;
+      if (testId != null) {
+        final seen = (seenAttemptsByTest[testId] ?? 0) + 1;
+        seenAttemptsByTest[testId] = seen;
+        attemptNumber = (totalAttemptsByTest[testId] ?? 1) - seen + 1;
+      }
+
+      return {
+        ...attempt,
+        'test_title': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'exam_name': examName,
+        'attempt_number': attemptNumber,
+      };
+    }).toList();
+  }
+
+  int _toInt(dynamic value) => (value as num?)?.toInt() ?? 0;
+
+  double _toDouble(dynamic value) => (value as num?)?.toDouble() ?? 0.0;
+
+  String _formatDate(dynamic value) {
+    if (value == null) return '—';
+
+    final date = DateTime.tryParse(value.toString())?.toLocal();
+    if (date == null) return '—';
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '${date.day} ${months[date.month - 1]} ${date.year}  $hour:$minute';
+  }
+
+  String _formatDuration(dynamic value) {
+    final seconds = _toInt(value);
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    final remainingSeconds = seconds % 60;
+
+    if (hours > 0) return '${hours}h ${minutes}m';
+    if (minutes > 0) return '${minutes}m ${remainingSeconds}s';
+    return '${remainingSeconds}s';
+  }
+
+  Future<void> _refresh() async {
+    final future = loadResults();
+    setState(() => resultsFuture = future);
+    await future;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('मेरे परिणाम / My Results'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () {
+              setState(() => resultsFuture = loadResults());
+            },
+            icon: Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: resultsFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return _errorView(snapshot.error.toString());
+          }
+
+          final results = snapshot.data ?? [];
+
+          if (results.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  SizedBox(height: 150),
+                  Icon(Icons.assignment_outlined, size: 60, color: this.context.tk.textMuted),
+                  SizedBox(height: 15),
+                  Center(
+                    child: Text(
+                      'अभी कोई Test Result नहीं है।\n'
+                      'No test attempts available yet.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          // Search में Test Title और Exam Name दोनों शामिल रखें।
+          final filteredResults = results.where((item) {
+            final searchableText =
+                "${item['test_title'] ?? ''} ${item['exam_name'] ?? ''}"
+                    .toLowerCase();
+            return searchableText.contains(searchQuery.trim().toLowerCase());
+          }).toList();
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(14),
+              itemCount: filteredResults.isEmpty ? 3 : filteredResults.length + 2,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  // Results Screen का नया Header और Attempts Summary
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 15),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                this.context.tk.primary,
+                                this.context.tk.primary,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'आपकी मेहनत का परिणाम',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'अपनी Test Performance देखें और सुधार करें',
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 13),
+                                    Text(
+                                      '${results.length} Submitted Attempts',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Icon(
+                                  Icons.analytics_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.tk.surface,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: this.context.tk.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.history_rounded,
+                                color: this.context.tk.accent,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  'Test Attempt History',
+                                  style: TextStyle(
+                                    color: this.context.tk.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${filteredResults.length} / ${results.length}',
+                                style: TextStyle(
+                                  color: this.context.tk.primary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                if (index == 1) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: TextField(
+                      controller: searchController,
+                      onChanged: (value) =>
+                          setState(() => searchQuery = value),
+                      decoration: InputDecoration(
+                        hintText: 'Test या Exam खोजें / Search',
+                        prefixIcon: Icon(Icons.search),
+                        suffixIcon: searchQuery.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  // Search Box का Text और Filter दोनों Clear करें
+                                  searchController.clear();
+                                  setState(() => searchQuery = '');
+                                },
+                                icon: Icon(Icons.close),
+                              ),
+                        filled: true,
+                        fillColor: this.context.tk.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                if (filteredResults.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.all(22),
+                    child: Center(
+                      child: Text('कोई Result नहीं मिला। Search बदलकर देखें।'),
+                    ),
+                  );
+                }
+
+                return _attemptCard(filteredResults[index - 2]);
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _attemptCard(Map<String, dynamic> item) {
+    final obtained = _toDouble(item['obtained_marks']);
+    final total = _toDouble(item['total_marks']);
+    final attempted = _toInt(item['attempted_questions']);
+    final correct = _toInt(item['correct_answers']);
+    final wrong = _toInt(item['wrong_answers']);
+    final skipped = _toInt(item['unanswered_questions']);
+
+    // Accuracy केवल Attempt किए गए Questions पर आधारित है
+    final accuracy = attempted == 0 ? 0.0 : correct / attempted * 100;
+
+    final date = _formatDate(
+      item['submitted_at'] ?? item['started_at'] ?? item['created_at'],
+    );
+
+    final testTitle = item['test_title'] as String? ?? 'Test';
+    final examName = item['exam_name'] as String? ?? '';
+    final attemptNumber = _toInt(item['attempt_number']);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(19),
+        side: BorderSide(color: context.tk.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  backgroundColor: context.tk.primarySoft,
+                  child: Icon(
+                    Icons.assignment_turned_in_rounded,
+                    color: context.tk.primary,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        testTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: context.tk.primary,
+                        ),
+                      ),
+                      if (examName.isNotEmpty)
+                        Text(
+                          examName,
+                          style: TextStyle(
+                            color: context.tk.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Attempt #$attemptNumber',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: context.tk.accent,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              date,
+              style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
+            ),
+            Divider(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: _stat(
+                    'Score',
+                    '${obtained.toStringAsFixed(2)} / ${total.toStringAsFixed(2)}',
+                  ),
+                ),
+                Expanded(
+                  child: _stat('Accuracy', '${accuracy.toStringAsFixed(1)}%'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 13),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _smallStat('सही', 'Correct', correct, context.tk.success),
+                _smallStat('गलत', 'Wrong', wrong, context.tk.error),
+                _smallStat('छोड़े', 'Skipped', skipped, context.tk.textMuted),
+                _smallStat(
+                  'हल किए',
+                  'Attempted',
+                  attempted,
+                  context.tk.primary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(
+                  Icons.timer_outlined,
+                  size: 17,
+                  color: context.tk.textSecondary,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  'Time: ${_formatDuration(item['time_taken_seconds'])}',
+                  style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ResultScreen(
+                          attemptId: item['id'] as String,
+                          testTitle: testTitle,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: Icon(Icons.visibility_outlined, size: 18),
+                  label: Text('View Result'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stat(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: context.tk.textSecondary),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: context.tk.primary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _smallStat(String hindi, String english, int value, Color color) {
+    return Column(
+      children: [
+        Text(
+          '$value',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+            color: color,
+          ),
+        ),
+        Text(
+          hindi,
+          style: TextStyle(fontSize: 10, color: context.tk.textSecondary),
+        ),
+        Text(
+          english,
+          style: TextStyle(fontSize: 9, color: context.tk.textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _errorView(String error) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 48, color: context.tk.textMuted),
+            const SizedBox(height: 12),
+            Text(
+              'Results लोड नहीं हो सके।\nCould not load results.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: context.tk.error),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () {
+                setState(() => resultsFuture = loadResults());
+              },
+              icon: Icon(Icons.refresh),
+              label: Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

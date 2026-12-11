@@ -1,0 +1,152 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+// Bookmark से संबंधित सभी Database Operations यहाँ होंगे।
+class BookmarkService {
+  final _supabase = Supabase.instance.client;
+
+  // Logged-in Student की Saved Question IDs प्राप्त करें।
+  Future<Set<String>> getSavedQuestionIds(List<String> questionIds) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null || questionIds.isEmpty) return {};
+
+    final response = await _supabase
+        .from('saved_questions')
+        .select('question_id')
+        .eq('user_id', user.id)
+        .inFilter('question_id', questionIds);
+
+    return response.map<String>((item) => item['question_id'].toString()).toSet();
+  }
+
+  // Question को Save या Unsave करें।
+  Future<bool> toggleBookmark(String questionId, bool isCurrentlySaved) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Please login first.');
+
+    if (isCurrentlySaved) {
+      await _supabase
+          .from('saved_questions')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('question_id', questionId);
+      return false;
+    }
+
+    await _supabase.from('saved_questions').upsert(
+      {'user_id': user.id, 'question_id': questionId},
+      onConflict: 'user_id,question_id',
+      ignoreDuplicates: true,
+    );
+    return true;
+  }
+
+  // Student के Saved Questions, उनके Options और Subject/Topic नाम प्राप्त करें।
+  Future<List<Map<String, dynamic>>> getSavedQuestions() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Please login first.');
+
+    final savedResponse = await _supabase
+        .from('saved_questions')
+        .select('question_id, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false);
+
+    final savedItems = savedResponse
+        .map<Map<String, dynamic>>((item) => Map<String, dynamic>.from(item))
+        .toList();
+
+    if (savedItems.isEmpty) return [];
+
+    final questionIds = savedItems
+        .map((item) => item['question_id'].toString())
+        .toList();
+
+    // केवल Active Questions और उनके bilingual Options पढ़ें।
+    final questionResponse = await _supabase
+        .from('questions')
+        .select(
+          'id, question_text, question_text_hi, question_text_en, marks, '
+          'subject_id, topic_id, '
+          'question_options(id, option_text, option_text_hi, option_text_en, sort_order)',
+        )
+        .inFilter('id', questionIds)
+        .eq('is_active', true);
+
+    final questions = questionResponse
+        .map<Map<String, dynamic>>((item) => Map<String, dynamic>.from(item))
+        .toList();
+
+    final subjectIds = questions
+        .map((item) => item['subject_id']?.toString())
+        .whereType<String>()
+        .toSet()
+        .toList();
+    final topicIds = questions
+        .map((item) => item['topic_id']?.toString())
+        .whereType<String>()
+        .toSet()
+        .toList();
+
+    // Subject और Topic के नाम अलग Queries से लें; कोई अनुमानित Join नहीं।
+    final Map<String, String> subjectNames = {};
+    final Map<String, String> topicNames = {};
+
+    if (subjectIds.isNotEmpty) {
+      final rows = await _supabase
+          .from('subjects')
+          .select('id, name')
+          .inFilter('id', subjectIds);
+      for (final row in rows) {
+        subjectNames[row['id'].toString()] = row['name']?.toString() ?? '';
+      }
+    }
+
+    if (topicIds.isNotEmpty) {
+      final rows = await _supabase
+          .from('topics')
+          .select('id, name')
+          .inFilter('id', topicIds);
+      for (final row in rows) {
+        topicNames[row['id'].toString()] = row['name']?.toString() ?? '';
+      }
+    }
+
+    // हर Question में Subject/Topic और Saved Date जोड़ें।
+    final questionMap = <String, Map<String, dynamic>>{};
+    for (final question in questions) {
+      final questionId = question['id'].toString();
+      final options = List<Map<String, dynamic>>.from(
+        question['question_options'] ?? [],
+      )..sort((a, b) => ((a['sort_order'] as num?)?.toInt() ?? 0)
+          .compareTo((b['sort_order'] as num?)?.toInt() ?? 0));
+
+      questionMap[questionId] = {
+        ...question,
+        'question_options': options,
+        'subject_name': subjectNames[question['subject_id']?.toString()] ?? '',
+        'topic_name': topicNames[question['topic_id']?.toString()] ?? '',
+      };
+    }
+
+    // Saved Questions का मूल क्रम (नवीनतम पहले) बनाए रखें।
+    return savedItems
+        .where((item) => questionMap.containsKey(item['question_id'].toString()))
+        .map((item) => {
+              ...questionMap[item['question_id'].toString()]!,
+              'saved_at': item['created_at'],
+            })
+        .toList();
+  }
+
+  // Saved Question को List से Remove करें।
+  Future<void> removeBookmark(String questionId) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Please login first.');
+
+    await _supabase
+        .from('saved_questions')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('question_id', questionId);
+  }
+}

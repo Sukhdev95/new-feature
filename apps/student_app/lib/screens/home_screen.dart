@@ -1,0 +1,1228 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'testkosh_theme.dart';
+
+import '../services/language_service.dart';
+import '../widgets/testkosh_logo.dart';
+import 'exam_detail_screen.dart';
+import 'my_results_screen.dart';
+import 'my_tests_screen.dart';
+import 'notifications_screen.dart';
+import 'profile_screen.dart';
+// Student Performance और Topic-wise Analytics Screen
+import 'performance_analytics_screen.dart';
+import 'result_screen.dart';
+import 'daily_quiz_screen.dart';
+import 'current_affairs_screen.dart';
+import 'test_category_screen.dart';
+
+// TestKosh का मुख्य Home और Student Dashboard
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  // Bottom Navigation का चुना हुआ Tab
+  int selectedIndex = 0;
+  // Exit confirmation dialog एक साथ बार-बार खुलने से रोकें।
+  bool _isExitDialogOpen = false;
+
+  // Student Dashboard का Data Load करें
+  late Future<Map<String, dynamic>> dashboardFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // केवल Student Dashboard का Data Load करें
+    dashboardFuture = loadDashboard();
+  }
+
+  // Logged-in Student का वास्तविक Dashboard Data प्राप्त करें
+  Future<Map<String, dynamic>> loadDashboard() async {
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('कृपया दोबारा Login करें।');
+    }
+
+    // Profile अलग से लोड करें; Profile की समस्या से पूरा Dashboard बंद न हो।
+    Map<String, dynamic>? profile;
+    try {
+      profile = await supabase
+          .from('profiles')
+          .select('full_name, mobile_number')
+          .eq('id', user.id)
+          .maybeSingle();
+    } catch (_) {
+      profile = null;
+    }
+
+    // Dashboard के लिए केवल Submitted Attempts का जरूरी Data लें।
+    final attemptRows = await supabase
+        .from('test_attempts')
+        .select(
+          'id, test_id, started_at, submitted_at, created_at, status, '
+          'total_questions, attempted_questions, correct_answers, '
+          'wrong_answers, obtained_marks, total_marks',
+        )
+        .eq('user_id', user.id)
+        .eq('status', 'submitted')
+        .order('created_at', ascending: false);
+
+    final attempts = (attemptRows as List<dynamic>)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+
+    // Attempt में आए Test IDs निकालें ताकि उनके Exam की जानकारी मिल सके
+    final testIds = attempts
+        .map((item) => item['test_id'] as String?)
+        .whereType<String>()
+        .toSet()
+        .toList();
+
+    final Map<String, Map<String, dynamic>> testMap = {};
+    final Map<String, String> examNames = {};
+
+    if (testIds.isNotEmpty) {
+      // Test/Exam का नाम अतिरिक्त जानकारी है; इसके न मिलने पर Dashboard फिर भी खुले।
+      try {
+        final testRows = await supabase
+            .from('tests')
+            .select('id, title, title_hi, title_en, exam_id')
+            .inFilter('id', testIds);
+
+        final testList = (testRows as List<dynamic>)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+
+        for (final test in testList) {
+          testMap[test['id'] as String] = test;
+        }
+
+        final examIds = testList
+            .map((item) => item['exam_id'] as String?)
+            .whereType<String>()
+            .toSet()
+            .toList();
+
+        if (examIds.isNotEmpty) {
+          try {
+            final examRows = await supabase
+                .from('exams')
+                .select('id, name')
+                .inFilter('id', examIds);
+
+            for (final item in examRows as List<dynamic>) {
+              final exam = Map<String, dynamic>.from(item as Map);
+              examNames[exam['id'] as String] = exam['name'] as String? ?? '';
+            }
+          } catch (_) {
+            // Exam-wise breakdown optional है; बाकी Dashboard उपलब्ध रहेगा।
+          }
+        }
+      } catch (_) {
+        // Test metadata optional है; Attempts से Performance फिर भी दिखेगी।
+      }
+    }
+
+    // कुल Performance की गणना
+    int totalQuestions = 0;
+    int attemptedQuestions = 0;
+    int correctAnswers = 0;
+    int wrongAnswers = 0;
+    double totalObtainedMarks = 0;
+    double totalMaximumMarks = 0;
+    double percentageSum = 0;
+    int percentageAttempts = 0;
+
+    final Map<String, Map<String, dynamic>> examStats = {};
+    final Map<DateTime, Map<String, int>> dailyActivity = {};
+
+    for (final attempt in attempts) {
+      final totalQ = _toInt(attempt['total_questions']);
+      final attemptedQ = _toInt(attempt['attempted_questions']);
+      final correct = _toInt(attempt['correct_answers']);
+      final wrong = _toInt(attempt['wrong_answers']);
+      final obtained = _toDouble(attempt['obtained_marks']);
+      final maximum = _toDouble(attempt['total_marks']);
+
+      totalQuestions += totalQ;
+      attemptedQuestions += attemptedQ;
+      correctAnswers += correct;
+      wrongAnswers += wrong;
+      totalObtainedMarks += obtained;
+      totalMaximumMarks += maximum;
+
+      // हर Test की Percentage निकालें; Negative Percentage भी सुरक्षित रखें
+      if (maximum > 0) {
+        percentageSum += (obtained / maximum) * 100;
+        percentageAttempts++;
+      }
+
+      // Exam-wise Progress के लिए संबंधित Test और Exam खोजें
+      final testId = attempt['test_id'] as String?;
+      final test = testId == null ? null : testMap[testId];
+      final examId = test?['exam_id'] as String?;
+      final examName = examId == null ? null : examNames[examId];
+
+      if (examId != null && examName != null) {
+        final stats = examStats.putIfAbsent(examId, () {
+          return {
+            'name': examName,
+            'attempts': 0,
+            'questions': 0,
+            'attempted': 0,
+            'correct': 0,
+            'wrong': 0,
+            'percentage_sum': 0.0,
+            'percentage_count': 0,
+          };
+        });
+
+        stats['attempts'] = (stats['attempts'] as int) + 1;
+        stats['questions'] = (stats['questions'] as int) + totalQ;
+        stats['attempted'] = (stats['attempted'] as int) + attemptedQ;
+        stats['correct'] = (stats['correct'] as int) + correct;
+        stats['wrong'] = (stats['wrong'] as int) + wrong;
+
+        if (maximum > 0) {
+          stats['percentage_sum'] =
+              (stats['percentage_sum'] as double) + (obtained / maximum * 100);
+          stats['percentage_count'] = (stats['percentage_count'] as int) + 1;
+        }
+      }
+
+      // Activity Date को Mobile की Local Date में बदलें
+      final dateValue = attempt['started_at'] ?? attempt['created_at'];
+      if (dateValue != null) {
+        final localDate = DateTime.parse(dateValue.toString()).toLocal();
+        final day = DateTime(localDate.year, localDate.month, localDate.day);
+        final activity = dailyActivity.putIfAbsent(day, () {
+          return {'tests': 0, 'questions': 0, 'correct': 0};
+        });
+        activity['tests'] = activity['tests']! + 1;
+        activity['questions'] = activity['questions']! + attemptedQ;
+        activity['correct'] = activity['correct']! + correct;
+      }
+    }
+
+    // Exam-wise Percentage तैयार करें
+    final examProgress =
+        examStats.values.map((stats) {
+          final count = stats['percentage_count'] as int;
+          final average = count == 0
+              ? 0.0
+              : (stats['percentage_sum'] as double) / count;
+
+          return {...stats, 'average_percentage': average};
+        }).toList()..sort(
+          (a, b) => (b['attempts'] as int).compareTo(a['attempts'] as int),
+        );
+
+    // पिछले सात दिनों की Activity और Study Streak निकालें
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final lastSevenDays = List.generate(
+      7,
+      (index) => todayDate.subtract(Duration(days: 6 - index)),
+    );
+
+    final activeDates = dailyActivity.keys.toSet();
+    int currentStreak = 0;
+    int longestStreak = 0;
+    int runningStreak = 0;
+
+    // आज Activity न होने पर भी कल तक की लगातार Streak को Current मानें
+    var streakDate = activeDates.contains(todayDate)
+        ? todayDate
+        : todayDate.subtract(const Duration(days: 1));
+
+    while (activeDates.contains(streakDate)) {
+      currentStreak++;
+      streakDate = streakDate.subtract(const Duration(days: 1));
+    }
+
+    final sortedDates = activeDates.toList()..sort();
+    DateTime? previousDate;
+    for (final date in sortedDates) {
+      if (previousDate != null && date.difference(previousDate).inDays == 1) {
+        runningStreak++;
+      } else {
+        runningStreak = 1;
+      }
+      if (runningStreak > longestStreak) {
+        longestStreak = runningStreak;
+      }
+      previousDate = date;
+    }
+
+    final recentAttempts = attempts.take(5).map((attempt) {
+      final testId = attempt['test_id'] as String?;
+      final test = testId == null ? null : testMap[testId];
+      return {
+        ...attempt,
+        'test_title': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+      };
+    }).toList();
+
+    return {
+      'student_name': profile?['full_name'] ?? '',
+      'mobile_number': profile?['mobile_number'] ?? '',
+      'total_tests': attempts.length,
+      'total_questions': totalQuestions,
+      'attempted_questions': attemptedQuestions,
+      'correct_answers': correctAnswers,
+      'wrong_answers': wrongAnswers,
+      'accuracy': attemptedQuestions == 0
+          ? 0.0
+          : (correctAnswers / attemptedQuestions) * 100,
+      'average_percentage': percentageAttempts == 0
+          ? 0.0
+          : percentageSum / percentageAttempts,
+      'obtained_marks': totalObtainedMarks,
+      'maximum_marks': totalMaximumMarks,
+      'exam_progress': examProgress,
+      'recent_attempts': recentAttempts,
+      'daily_activity': dailyActivity,
+      'last_seven_days': lastSevenDays,
+      'active_days': activeDates.length,
+      'current_streak': currentStreak,
+      'longest_streak': longestStreak,
+    };
+  }
+
+  int _toInt(dynamic value) => (value as num?)?.toInt() ?? 0;
+
+  double _toDouble(dynamic value) => (value as num?)?.toDouble() ?? 0.0;
+
+  // Dashboard को दोबारा Load करने की सुविधा
+  Future<void> _refreshDashboard() async {
+    setState(() {
+      dashboardFuture = loadDashboard();
+    });
+    await dashboardFuture;
+  }
+
+  // Android Back दबाने पर पहले Home Tab पर लौटें; Home पर हों तो Exit पूछें।
+  void _handleAppBack() {
+    if (selectedIndex != 0) {
+      setState(() => selectedIndex = 0);
+      return;
+    }
+    _showExitConfirmation();
+  }
+
+  // App से बाहर निकलने से पहले विद्यार्थी से पुष्टि लें।
+  Future<void> _showExitConfirmation() async {
+    if (_isExitDialogOpen || !mounted) return;
+    _isExitDialogOpen = true;
+
+    final language = LanguageService.of(context);
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(language.text(hi: 'ऐप बंद करें?', en: 'Exit TestKosh?')),
+        content: Text(language.text(
+          hi: 'क्या आप TestKosh ऐप से बाहर निकलना चाहते हैं?',
+          en: 'Do you want to exit the TestKosh app?',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(language.text(hi: 'नहीं', en: 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(language.text(hi: 'हाँ, बाहर निकलें', en: 'Exit')),
+          ),
+        ],
+      ),
+    );
+
+    _isExitDialogOpen = false;
+    if (shouldExit == true && mounted) {
+      // Android पर ऐप बंद करें; Logout नहीं होगा।
+      SystemNavigator.pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final language = LanguageService.of(context);
+
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleAppBack();
+      },
+      child: Scaffold(
+      appBar: AppBar(
+        title: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            // Logo दबाने पर किसी भी Bottom Tab से Home पर लौटें।
+            if (selectedIndex != 0) setState(() => selectedIndex = 0);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header में केवल logo emblem रखें, ताकि brand name साथ में आए।
+                const TestKoshLogo(
+                  size: 38,
+                  showText: false,
+                ),
+                const SizedBox(width: 7),
+                Transform.translate(
+                  // Logo ke visible center ke saath wordmark ko visually align karein.
+                  offset: const Offset(0, 3),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Test',
+                          style: TextStyle(
+                            color: context.tk.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        TextSpan(
+                          text: 'Kosh',
+                          style: TextStyle(
+                            color: context.tk.accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: const TextStyle(
+                      fontSize: 21,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          // Notifications Screen खोलें
+          IconButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+              );
+            },
+            icon: Icon(Icons.notifications_none_rounded),
+            tooltip: language.text(hi: 'सूचनाएँ', en: 'Notifications'),
+          ),
+          // Profile को ऊपर दाईं ओर से अलग Screen के रूप में खोलें
+          IconButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ProfileScreen(),
+                ),
+              );
+            },
+            tooltip: language.text(hi: 'प्रोफाइल', en: 'Profile'),
+            icon: Icon(Icons.account_circle_outlined),
+          ),
+          const SizedBox(width: 5),
+        ],
+      ),
+      body: IndexedStack(
+        index: selectedIndex,
+        children: [
+          homeContent(),
+          const SubjectCatalogScreen(),
+          const MyTestsScreen(),
+          const MyResultsScreen(),
+          const PerformanceAnalyticsScreen(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => selectedIndex = index);
+        },
+        destinations: [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: language.text(hi: 'होम', en: 'Home'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book_rounded),
+            label: language.text(hi: 'विषय', en: 'Subjects'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment_rounded),
+            label: language.text(hi: 'मेरे टेस्ट', en: 'My Tests'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.analytics_outlined),
+            selectedIcon: Icon(Icons.analytics_rounded),
+            label: language.text(hi: 'परिणाम', en: 'Results'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights_rounded),
+            label: language.text(hi: 'एनालिटिक्स', en: 'Analytics'),
+          ),
+        ],
+      ),
+      ),
+    );
+  }
+
+  // Home Tab का पूरा Dashboard Content
+  Widget homeContent() {
+    final language = LanguageService.of(context);
+
+    return FutureBuilder<Map<String, dynamic>>(
+      future: dashboardFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return _dashboardError(language);
+        }
+
+        final data = snapshot.data ?? {};
+        return RefreshIndicator(
+          onRefresh: _refreshDashboard,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _welcomeCard(data, language),
+                const SizedBox(height: 16),
+                // Dashboard पर पूरे Subject Catalogue के बजाय साफ Quick Actions रखें।
+                _quickStartCard(language),
+                const SizedBox(height: 22),
+                _sectionTitle(
+                  language.text(hi: 'आपकी Performance', en: 'Your Performance'),
+                ),
+                const SizedBox(height: 10),
+                _performanceGrid(data, language),
+                const SizedBox(height: 12),
+
+                // Detailed Analytics Screen खोलने का Button
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PerformanceAnalyticsScreen(),
+                        ),
+                      );
+                    },
+                    icon: Icon(
+                      Icons.insights_rounded,
+                      color: this.context.tk.primary,
+                    ),
+                    label: Text(
+                      language.text(
+                        hi: 'विस्तृत Performance देखें',
+                        en: 'View Detailed Performance',
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: this.context.tk.primary,
+                      side: BorderSide(
+                        color: this.context.tk.primary,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+                _studyStreakCard(data, language),
+                const SizedBox(height: 22),
+                _sectionTitle(
+                  language.text(hi: 'हाल के परिणाम', en: 'Recent Results'),
+                ),
+                const SizedBox(height: 10),
+                _recentResults(data, language),
+                const SizedBox(height: 18),
+                _studyTip(language),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // PYQ, MCQ Practice, Current Affairs और Daily Quiz के चार Quick Access Cards।
+  Widget _quickStartCard(dynamic language) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: context.tk.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            language.text(hi: 'त्वरित अभ्यास', en: 'Quick Access'),
+            style: TextStyle(
+              color: context.tk.primary,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            language.text(
+              hi: 'अपनी तैयारी के अनुसार अभ्यास का प्रकार चुनें।',
+              en: 'Choose a practice category to continue.',
+            ),
+            style: TextStyle(color: context.tk.textSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 2.45,
+            children: [
+              _quickAccessTile(
+                icon: Icons.history_edu_rounded,
+                title: language.text(hi: 'PYQ', en: 'PYQ'),
+                subtitle: language.text(hi: 'पिछले वर्षों के प्रश्न', en: 'Previous Year Questions'),
+                onTap: () => _openTestCategory(
+                  testType: 'pyq',
+                  titleHindi: 'पिछले वर्षों के प्रश्न',
+                  titleEnglish: 'Previous Year Questions',
+                  descriptionHindi: 'पिछली परीक्षाओं के प्रश्नों का अभ्यास करें।',
+                  descriptionEnglish: 'Practice questions from previous exams.',
+                  icon: Icons.history_edu_rounded,
+                ),
+              ),
+              _quickAccessTile(
+                icon: Icons.fact_check_rounded,
+                title: language.text(hi: 'MCQ Practice', en: 'MCQ Practice'),
+                subtitle: language.text(hi: 'विषयवार अभ्यास', en: 'Topic-wise Practice'),
+                onTap: () => _openTestCategory(
+                  testType: 'practice_test',
+                  titleHindi: 'MCQ अभ्यास',
+                  titleEnglish: 'MCQ Practice',
+                  descriptionHindi: 'विभिन्न विषयों के MCQ टेस्ट हल करें।',
+                  descriptionEnglish: 'Solve MCQ tests across subjects.',
+                  icon: Icons.fact_check_rounded,
+                ),
+              ),
+              _quickAccessTile(
+                icon: Icons.newspaper_rounded,
+                title: language.text(hi: 'करेंट अफेयर्स', en: 'Current Affairs'),
+                subtitle: language.text(hi: 'समसामयिक घटनाएँ', en: 'Latest Topics'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CurrentAffairsScreen(),
+                  ),
+                ),
+              ),
+              _quickAccessTile(
+                icon: Icons.today_rounded,
+                title: language.text(hi: 'डेली क्विज', en: 'Daily Quiz'),
+                subtitle: language.text(hi: 'रोज़ाना टेस्ट', en: 'Daily Test'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const DailyQuizScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Category screen खोलने के लिए एक साझा navigation method।
+  void _openTestCategory({
+    required String testType,
+    required String titleHindi,
+    required String titleEnglish,
+    required String descriptionHindi,
+    required String descriptionEnglish,
+    required IconData icon,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TestCategoryScreen(
+          testType: testType,
+          titleHindi: titleHindi,
+          titleEnglish: titleEnglish,
+          descriptionHindi: descriptionHindi,
+          descriptionEnglish: descriptionEnglish,
+          icon: icon,
+        ),
+      ),
+    );
+  }
+
+  Widget _quickAccessTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: context.tk.background,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, color: context.tk.primary, size: 23),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.tk.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.tk.textSecondary,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                  color: context.tk.accent, size: 17),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dashboardError(dynamic language) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 48, color: context.tk.textMuted),
+            const SizedBox(height: 12),
+            Text(
+              language.text(
+                hi: 'Dashboard का Data लोड नहीं हो सका।',
+                en: 'Could not load dashboard data.',
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: () {
+                setState(() => dashboardFuture = loadDashboard());
+              },
+              icon: Icon(Icons.refresh),
+              label: Text(language.text(hi: 'Retry करें', en: 'Retry')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Student का नाम और तैयारी का Welcome Card
+  Widget _welcomeCard(Map<String, dynamic> data, dynamic language) {
+    final name = (data['student_name'] as String? ?? '').trim();
+    final displayName = name.isEmpty
+        ? language.text(hi: 'विद्यार्थी', en: 'Student')
+        : name;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [context.tk.primary, context.tk.primary],
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            language.text(
+              hi: 'नमस्कार, $displayName!',
+              en: 'Welcome, $displayName!',
+            ),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            language.text(
+              hi: 'आज की तैयारी, कल की सफलता।',
+              en: 'Prepare today, succeed tomorrow.',
+            ),
+            style: TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: () => setState(() => selectedIndex = 1),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.tk.accent,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(
+              language.text(hi: 'अभ्यास शुरू करें', en: 'Start Practicing'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.bold,
+        color: context.tk.primary,
+      ),
+    );
+  }
+
+  // चार मुख्य Performance Metrics
+  Widget _performanceGrid(Map<String, dynamic> data, dynamic language) {
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 1.75,
+      children: [
+        _metricCard(
+          language.text(hi: 'कुल टेस्ट', en: 'Total Tests'),
+          '${data['total_tests'] ?? 0}',
+          Icons.assignment_turned_in_outlined,
+        ),
+        _metricCard(
+          language.text(hi: 'औसत स्कोर', en: 'Average Score'),
+          '${_toDouble(data['average_percentage']).toStringAsFixed(1)}%',
+          Icons.trending_up_rounded,
+        ),
+        _metricCard(
+          language.text(hi: 'Accuracy', en: 'Accuracy'),
+          '${_toDouble(data['accuracy']).toStringAsFixed(1)}%',
+          Icons.gps_fixed_rounded,
+        ),
+        _metricCard(
+          language.text(hi: 'Attempted प्रश्न', en: 'Attempted Questions'),
+          '${data['attempted_questions'] ?? 0}',
+          Icons.edit_note_rounded,
+        ),
+      ],
+    );
+  }
+
+  Widget _metricCard(String title, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: context.tk.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: context.tk.primarySoft,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, color: context.tk.primary, size: 23),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: context.tk.primary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: context.tk.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Study Streak और पिछले सात दिनों की Activity
+  Widget _studyStreakCard(Map<String, dynamic> data, dynamic language) {
+    final activity =
+        data['daily_activity'] as Map<DateTime, Map<String, int>>? ?? {};
+    final days = data['last_seven_days'] as List<DateTime>? ?? [];
+    final maxTests = days.fold<int>(1, (maximum, day) {
+      final count = activity[day]?['tests'] ?? 0;
+      return count > maximum ? count : maximum;
+    });
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.tk.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.local_fire_department_rounded,
+                color: context.tk.accent,
+                size: 28,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  language.text(
+                    hi: 'आपकी Study Streak',
+                    en: 'Your Study Streak',
+                  ),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: context.tk.primary,
+                  ),
+                ),
+              ),
+              Text(
+                '${data['current_streak'] ?? 0} ${language.text(hi: 'दिन', en: 'days')}',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: context.tk.accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            language.text(
+              hi: 'सबसे लंबी Streak: ${data['longest_streak'] ?? 0} दिन  •  Active Days: ${data['active_days'] ?? 0}',
+              en: 'Longest streak: ${data['longest_streak'] ?? 0} days  •  Active days: ${data['active_days'] ?? 0}',
+            ),
+            style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
+          ),
+          const SizedBox(height: 17),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: days.map((day) {
+              final count = activity[day]?['tests'] ?? 0;
+              final isActive = count > 0;
+              final height = isActive ? 14.0 + (count / maxTests) * 28 : 8.0;
+
+              return Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      height: 44,
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        height: height,
+                        width: 18,
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? context.tk.accent
+                              : context.tk.border,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _weekdayLabel(day.weekday, language),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: context.tk.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _weekdayLabel(int weekday, dynamic language) {
+    const hindi = ['सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि', 'रवि'];
+    const english = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return language.isHindi ? hindi[weekday - 1] : english[weekday - 1];
+  }
+
+  // प्रत्येक Exam की Attempts और Average Percentage दिखाएँ
+
+  // हाल के पाँच Submitted Test Results
+  Widget _recentResults(Map<String, dynamic> data, dynamic language) {
+    final recent = data['recent_attempts'] as List<dynamic>? ?? [];
+
+    if (recent.isEmpty) {
+      return _emptyMessage(
+        language.text(
+          hi: 'अभी कोई Test Result उपलब्ध नहीं है।',
+          en: 'No test results available yet.',
+        ),
+      );
+    }
+
+    return Column(
+      children: recent.map((item) {
+        final attempt = Map<String, dynamic>.from(item as Map);
+        final obtained = _toDouble(attempt['obtained_marks']);
+        final total = _toDouble(attempt['total_marks']);
+        final dateValue = attempt['submitted_at'] ?? attempt['started_at'];
+        final dateText = dateValue == null
+            ? ''
+            : _formatDate(DateTime.parse(dateValue.toString()).toLocal());
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 9),
+          decoration: BoxDecoration(
+            color: context.tk.surface,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: context.tk.border),
+          ),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: context.tk.primarySoft,
+              child: Icon(
+                Icons.assignment_turned_in_rounded,
+                color: context.tk.primary,
+              ),
+            ),
+            // लंबे Test Name को दो Lines तक दिखाएँ ताकि नाम ज्यादा न कटे
+            title: Text(
+              attempt['test_title'] as String? ?? 'Test',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w600, height: 1.2),
+            ),
+            subtitle: Text(dateText),
+            trailing: Text(
+              '${obtained.toStringAsFixed(2)} / ${total.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: obtained < 0 ? context.tk.error : context.tk.primary,
+              ),
+            ),
+            // जिस Attempt पर Tap किया है, उसी का Result खोलें
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ResultScreen(
+                    attemptId: attempt['id'] as String,
+                    testTitle: attempt['test_title'] as String? ?? 'Test',
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  Widget _emptyMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Text(message, style: TextStyle(color: context.tk.textSecondary)),
+    );
+  }
+
+  // प्रत्येक परीक्षा का Card
+  Widget examCard(Map<String, dynamic> exam) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(15),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 7,
+          ),
+          leading: Container(
+            height: 48,
+            width: 48,
+            decoration: BoxDecoration(
+              color: context.tk.primarySoft,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(
+              exam['icon'] as IconData,
+              color: context.tk.primary,
+            ),
+          ),
+          title: Text(
+            exam['name'] as String,
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(exam['sub'] as String),
+          trailing: Icon(Icons.arrow_forward_ios_rounded, size: 16),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ExamDetailScreen(
+                  examId: exam['id'] as String,
+                  examName: exam['name'],
+                  description: exam['sub'],
+                  testCount: exam['tests'],
+                  icon: exam['icon'],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // दैनिक अभ्यास का सुझाव
+  Widget _studyTip(dynamic language) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.tk.goldSoft,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.lightbulb_outline_rounded,
+            color: context.tk.accent,
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              language.text(
+                hi: 'रोज अभ्यास करें और अपनी तैयारी को बेहतर बनाएं।',
+                en: 'Practice daily and improve your preparation.',
+              ),
+              style: TextStyle(
+                color: context.tk.warning,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

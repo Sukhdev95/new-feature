@@ -1,0 +1,637 @@
+/* TestKosh Admin — Reusable cards, forms, tables, buttons and overlays */
+
+.admin-layout .dashboard-hero,
+.admin-layout .dashboard-panel,
+.admin-layout .activity-panel,
+.admin-layout .stat-card,
+.admin-layout .exam-form,
+.admin-layout .exam-table-card,
+.admin-layout .subject-panel,
+.admin-layout .topic-panel,
+.admin-layout .management-card,
+.admin-layout .management-form,
+.admin-layout .q-advanced-panel,
+.admin-layout .q-list-card,
+.admin-layout .notification-form-card,
+.admin-layout .notification-table-card,
+.admin-layout .analytics-filter-panel,
+.admin-layout .analytics-chart-card,
+.admin-layout .students-panel,
+.admin-layout .students-table-card {
+  border-color: var(--tk-border);
+  border-radius: 14px;
+  box-shadow: var(--tk-shadow);
+}
+
+.admin-layout .stat-card,
+.admin-layout .dashboard-panel,
+.admin-layout .activity-panel,
+.admin-layout .exam-form,
+.admin-layout .exam-table-card,
+.admin-layout .subject-panel,
+.admin-layout .topic-panel,
+.admin-layout .management-card,
+.admin-layout .management-form,
+.admin-layout .q-advanced-panel,
+.admin-layout .q-list-card,
+.admin-layout .notification-form-card,
+.admin-layout .notification-table-card,
+.admin-layout .analytics-filter-panel,
+.admin-layout .analytics-chart-card,
+.admin-layout .students-panel,
+.admin-layout .students-table-card {
+  background: var(--tk-surface);
+  color: var(--tk-text);
+}
+
+.admin-layout .stat-card {
+  padding: 20px;
+}
+
+.admin-layout .dashboard-main h1,
+.admin-layout .dashboard-main h2,
+.admin-layout .dashboard-main h3,
+.admin-layout .dashboard-main h4 {
+  color: var(--tk-heading);
+}
+
+.admin-layout .dashboard-main p,
+.admin-layout .dashboard-main .muted,
+.admin-layout .dashboard-main small {
+  color: var(--tk-muted);
+}
+
+.admin-layout .dashboard-main label {
+  color: var(--tk-text);
+}
+
+.admin-layout .dashboard-main input:not([type="checkbox"]):not([type="radio"]),
+.admin-layout .dashboard-main select,
+.admin-layout .dashboard-main textarea {
+  max-width: 100%;
+  border-color: var(--tk-input-border);
+  border-radius: 9px;
+  background-color: var(--tk-surface);
+  color: var(--tk-text);
+}
+
+.admin-layout .dashboard-main input::placeholder,
+.admin-layout .dashboard-main textarea::placeholder {
+  color: var(--tk-subtle);
+  opacity: 1;
+}
+
+.admin-layout .dashboard-main input:focus,
+.admin-layout .dashboard-main select:focus,
+.admin-layout .dashboard-main textarea:focus {
+  border-color: var(--tk-focus);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tk-focus) 22%, transparent);
+}
+
+.admin-layout .dashboard-main button {
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.admin-layout .dashboard-main button:focus-visible,
+.admin-layout .sidebar button:focus-visible,
+.admin-layout .sidebar [role="button"]:focus-visible {
+  outline: 3px solid var(--tk-focus);
+  outline-offset: 2px;
+}
+
+.admin-layout .dashboard-main button:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.admin-layout .dashboard-main table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin-layout .dashboard-main th {
+  background: var(--tk-table-head);
+  color: var(--tk-muted);
+  font-weight: 750;
+}
+
+.admin-layout .dashboard-main td {
+  color: var(--tk-text);
+}
+
+.admin-layout .dashboard-main th,
+.admin-layout .dashboard-main td {
+  border-bottom-color: var(--tk-row-border);
+}
+
+.admin-layout .dashboard-main .exam-table-scroll,
+.admin-layout .dashboard-main .activity-table-wrapper,
+.admin-layout .dashboard-main .notification-table-wrapper,
+.admin-layout .dashboard-main .q-table-wrap,
+.admin-layout .dashboard-main .q-advanced-table-wrap,
+.admin-layout .dashboard-main .students-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.admin-layout .dashboard-main .exam-table,
+.admin-layout .dashboard-main .q-table,
+.admin-layout .dashboard-main .q-advanced-table,
+.admin-layout .dashboard-main .notification-table,
+.admin-layout .dashboard-main .activity-table {
+  min-width: 680px;
+}
+
+.admin-layout .dashboard-main .page-heading,
+.admin-layout .dashboard-main .exams-heading,
+.admin-layout .dashboard-main .subjects-heading,
+.admin-layout .dashboard-main .q-page-heading,
+.admin-layout .dashboard-main .q-advanced-heading,
+.admin-layout .dashboard-main .notification-heading,
+.admin-layout .dashboard-main .analytics-heading,
+.admin-layout .dashboard-main .students-heading {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-layout .dashboard-main .exam-toolbar,
+.admin-layout .dashboard-main .q-advanced-toolbar,
+.admin-layout .dashboard-main .notification-toolbar,
+.admin-layout .dashboard-main .analytics-toolbar,
+.admin-layout .dashboard-main .students-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-layout .dashboard-main .exam-search,
+.admin-layout .dashboard-main .q-advanced-search,
+.admin-layout .dashboard-main .q-search-box,
+.admin-layout .dashboard-main .students-search {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main .dashboard-hero {
+  background: linear-gradient(120deg, var(--tk-surface-raised), var(--tk-primary-soft) 58%, var(--tk-surface-soft));
+  color: var(--tk-heading);
+}
+
+.admin-layout .dashboard-main .dashboard-hero h1,
+.admin-layout .dashboard-main .dashboard-hero p,
+.admin-layout .dashboard-main .dashboard-hero span {
+  color: var(--tk-heading);
+}
+
+.admin-layout .dashboard-main .dashboard-hero p {
+  opacity: .86;
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-hero {
+  background: linear-gradient(120deg, var(--tk-surface-raised), var(--tk-primary-soft) 58%, var(--tk-surface-soft));
+  border-color: var(--tk-border-strong);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .stat-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .activity-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-form,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-table-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .subject-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .topic-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .management-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .management-form,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-list-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .notification-form-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .notification-table-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .analytics-filter-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .analytics-chart-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .students-panel,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .students-table-card {
+  background: var(--tk-surface);
+  border-color: var(--tk-border);
+  color: var(--tk-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main input:not([type="checkbox"]):not([type="radio"]),
+.admin-layout[data-admin-theme="dark"] .dashboard-main select,
+.admin-layout[data-admin-theme="dark"] .dashboard-main textarea {
+  background: var(--tk-surface-raised);
+  color: var(--tk-text);
+  border-color: var(--tk-border-strong);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main input::placeholder,
+.admin-layout[data-admin-theme="dark"] .dashboard-main textarea::placeholder {
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main th {
+  background: var(--tk-surface-soft);
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main td {
+  color: var(--tk-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main tr:hover td {
+  background: var(--tk-surface);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .stat-card p,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-panel p,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .activity-panel p,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-table-heading span {
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .stat-icon {
+  background: var(--tk-surface-soft);
+  color: var(--tk-primary);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .refresh-button,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-refresh-button,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-cancel-button {
+  background: var(--tk-surface);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .exam-search,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-search,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-search-box,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .students-search {
+  background: var(--tk-surface-raised);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-text);
+}
+
+/* Status colors ko theme ke hisab se readable rakhein. */
+.admin-layout[data-admin-theme="dark"] .success,
+.admin-layout[data-admin-theme="dark"] .status-success,
+.admin-layout[data-admin-theme="dark"] .approved {
+  color: var(--tk-success-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .error,
+.admin-layout[data-admin-theme="dark"] .status-error,
+.admin-layout[data-admin-theme="dark"] .rejected {
+  color: var(--tk-danger-text);
+}
+
+@media (max-width: 760px) {
+  .admin-layout .dashboard-main .stat-card {
+    padding: 15px;
+  }
+
+  .admin-layout .dashboard-main .exam-toolbar,
+  .admin-layout .dashboard-main .q-advanced-toolbar,
+  .admin-layout .dashboard-main .notification-toolbar,
+  .admin-layout .dashboard-main .analytics-toolbar,
+  .admin-layout .dashboard-main .students-toolbar {
+    align-items: stretch;
+  }
+}
+
+
+
+/* Shared page styling — Dashboard, Question Bank, Tests, Subjects, Students,
+   Analytics aur Notifications ko ek consistent visual language dein. */
+.admin-layout .dashboard-main :is(
+  .tests-management-page,
+  .management-page,
+  .students-page,
+  .analytics-page,
+  .notifications-page
+) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--tk-text);
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-panel,
+  .q-import-card,
+  .q-quality-card,
+  .step23-hero,
+  .step23-panel,
+  .step23-stat-card,
+  .subject-catalogue-card,
+  .management-card,
+  .management-form,
+  .students-hero,
+  .students-summary-card,
+  .students-directory-panel,
+  .students-details-panel,
+  .analytics-filter-panel,
+  .analytics-stat-card,
+  .analytics-data-panel,
+  .step24-hero,
+  .notification-stat-card,
+  .notification-form-card,
+  .notification-table-card
+) {
+  background: var(--tk-surface);
+  color: var(--tk-text);
+  border: 1px solid var(--tk-border);
+  border-radius: 14px;
+  box-shadow: var(--tk-shadow);
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-panel,
+  .q-import-card,
+  .q-quality-card,
+  .step23-panel,
+  .management-card,
+  .management-form,
+  .students-directory-panel,
+  .students-details-panel,
+  .analytics-filter-panel,
+  .analytics-data-panel,
+  .notification-form-card,
+  .notification-table-card
+) {
+  min-width: 0;
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-hero,
+  .students-hero,
+  .step24-hero
+) {
+  background: linear-gradient(120deg, var(--tk-surface-raised) 0%, var(--tk-primary-soft) 58%, var(--tk-surface-soft) 100%);
+  color: var(--tk-text);
+  border-color: var(--tk-border);
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-hero h1, .step23-hero h2, .step23-hero p,
+  .students-hero h1, .students-hero h2, .students-hero p,
+  .step24-hero h1, .step24-hero h2, .step24-hero p
+) {
+  color: var(--tk-text);
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-eyebrow, .students-eyebrow, .step24-eyebrow,
+  .students-section-kicker, .step24-section-kicker
+) {
+  color: var(--tk-primary);
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-toolbar,
+  .students-toolbar,
+  .step24-toolbar,
+  .step23-search-wrap,
+  .analytics-filter-panel,
+  .notification-form-grid
+) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-toolbar,
+  .students-toolbar,
+  .step24-toolbar
+) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-search,
+  .students-search,
+  .step24-search,
+  .step23-search-wrap input,
+  .step23-search-wrap select
+) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-panel input:not([type="checkbox"]):not([type="radio"]),
+  .q-advanced-panel select,
+  .q-advanced-panel textarea,
+  .management-page input:not([type="checkbox"]):not([type="radio"]),
+  .management-page select,
+  .management-page textarea,
+  .students-page input:not([type="checkbox"]):not([type="radio"]),
+  .students-page select,
+  .analytics-page input,
+  .analytics-page select,
+  .notifications-page input:not([type="checkbox"]):not([type="radio"]),
+  .notifications-page select,
+  .notifications-page textarea
+) {
+  background: var(--tk-surface-raised);
+  color: var(--tk-text);
+  border: 1px solid var(--tk-border-strong);
+  border-radius: 9px;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-panel button,
+  .management-page button,
+  .students-page button,
+  .analytics-page button,
+  .notifications-page button
+) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-table-wrap,
+  .q-table-wrap,
+  .students-table-scroll,
+  .students-table-wrap,
+  .notification-table-wrapper,
+  .tests-table-scroll,
+  .tests-table-wrap,
+  .management-table-wrap
+) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-table,
+  .q-table,
+  .students-table,
+  .notification-table,
+  .tests-table,
+  .management-table
+) {
+  min-width: 720px;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-review-filter-tabs,
+  .q-advanced-toolbar,
+  .students-filter-group,
+  .step24-status-filter,
+  .step24-hero-actions,
+  .notification-form-actions,
+  .form-actions,
+  .management-item-actions
+) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-review-tag,
+  .q-inactive-tag,
+  .students-state,
+  .notification-info
+) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.admin-layout .dashboard-main :is(
+  .empty-state,
+  .step23-empty-state,
+  .q-advanced-empty,
+  .notification-empty,
+  .dashboard-empty-activity
+) {
+  background: var(--tk-surface-soft);
+  color: var(--tk-muted);
+  border: 1px dashed var(--tk-border-strong);
+  border-radius: 12px;
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .step23-hero, .students-hero, .step24-hero
+) {
+  background: linear-gradient(120deg, var(--tk-surface-raised), var(--tk-surface-soft));
+  color: var(--tk-text);
+  border-color: var(--tk-border);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .step23-hero h1, .step23-hero h2, .step23-hero p,
+  .students-hero h1, .students-hero h2, .students-hero p,
+  .step24-hero h1, .step24-hero h2, .step24-hero p
+) {
+  color: var(--tk-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .q-advanced-panel input:not([type="checkbox"]):not([type="radio"]),
+  .q-advanced-panel select,
+  .q-advanced-panel textarea,
+  .management-page input:not([type="checkbox"]):not([type="radio"]),
+  .management-page select,
+  .management-page textarea,
+  .students-page input:not([type="checkbox"]):not([type="radio"]),
+  .students-page select,
+  .analytics-page input,
+  .analytics-page select,
+  .notifications-page input:not([type="checkbox"]):not([type="radio"]),
+  .notifications-page select,
+  .notifications-page textarea
+) {
+  background: var(--tk-surface-raised);
+  color: var(--tk-text);
+  border-color: var(--tk-border-strong);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .empty-state,
+  .step23-empty-state,
+  .q-advanced-empty,
+  .notification-empty,
+  .dashboard-empty-activity
+) {
+  background: var(--tk-surface-soft);
+  color: var(--tk-muted);
+  border-color: var(--tk-border-strong);
+}
+
+/* Modal overlays keep a clear, readable surface in both themes. */
+.admin-layout .dashboard-main :is(
+  .q-preview-modal,
+  .q-preview-overlay > div,
+  .students-details-panel
+) {
+  color: var(--tk-text);
+}
+
+
+/* Dark Mode completion: legacy Question Bank aur Dashboard controls */
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-stats > div,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-quality-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-import-card,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-quality-disclaimer {
+  background: var(--tk-surface);
+  border-color: var(--tk-border);
+  color: var(--tk-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-stats span,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-quality-card span,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-import-card p,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-quality-disclaimer {
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-stats strong,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-quality-card strong,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-import-card h4 {
+  color: var(--tk-heading);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-btn:not(.q-import-btn),
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-bulk-toolbar button {
+  background: var(--tk-surface-soft);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-heading);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-quick-actions button {
+  background: var(--tk-surface-soft);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-heading);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-quick-actions button:hover,
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-quick-actions button:focus-visible {
+  background: var(--tk-primary-soft);
+  border-color: var(--tk-border-strong);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-quick-actions button small {
+  color: var(--tk-muted);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .dashboard-status-message {
+  background: var(--tk-success-bg);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-success-text);
+}
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main .q-advanced-success {
+  background: var(--tk-success-bg);
+  border-color: var(--tk-border-strong);
+  color: var(--tk-success-text);
+}

@@ -1,0 +1,521 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Search,
+  RefreshCw,
+  Eye,
+  X,
+  Users,
+  GraduationCap,
+  ClipboardList,
+  Mail,
+  Phone,
+  CalendarDays,
+  Activity,
+} from 'lucide-react'
+import { supabase } from '../lib/supabase'
+
+// Admin RPC से मिलने वाले Student Data का Type
+type Student = {
+  student_id: string
+  email: string
+  full_name: string
+  mobile_number: string
+  registered_at: string
+  total_attempts: number
+  // Database में मौजूद Student Account Status (default active)
+  account_status: 'active' | 'blocked'
+}
+
+// चुने हुए Student के Test Attempts का Type
+type TestAttempt = {
+  id: string
+  test_id: string
+  started_at: string
+  submitted_at: string | null
+  status: string
+  total_questions: number
+  attempted_questions: number
+  correct_answers: number
+  wrong_answers: number
+  unanswered_questions: number
+  obtained_marks: number
+  total_marks: number
+  time_taken_seconds: number
+  tests: { title: string } | null
+}
+
+type StudentFilter = 'all' | 'attempted' | 'not-started'
+
+export default function StudentsPage() {
+  const [students, setStudents] = useState<Student[]>([])
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<StudentFilter>('all')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
+  const [attempts, setAttempts] = useState<TestAttempt[]>([])
+  const [attemptLoading, setAttemptLoading] = useState(false)
+  const [attemptError, setAttemptError] = useState('')
+
+  // Supabase के मौजूदा Admin RPC से Registered Students प्राप्त करें
+  async function loadStudents() {
+    setLoading(true)
+    setError('')
+
+    try {
+      // Student Directory और Account Status दोनों को सुरक्षित रूप से पढ़ें
+      const [studentsResult, statusResult] = await Promise.all([
+        supabase.rpc('get_admin_students'),
+        supabase.from('student_account_status').select('user_id, status'),
+      ])
+
+      if (studentsResult.error) throw studentsResult.error
+      if (statusResult.error) throw statusResult.error
+
+      const statusMap = new Map(
+        (statusResult.data ?? []).map((row) => [row.user_id, row.status]),
+      )
+
+      setStudents(
+        ((studentsResult.data ?? []) as Omit<Student, 'account_status'>[]).map((student) => ({
+          ...student,
+          // Status Table में Row न होने पर Account Active माना जाएगा
+          account_status: statusMap.get(student.student_id) === 'blocked' ? 'blocked' : 'active',
+        })),
+      )
+    } catch (loadError) {
+      console.error('Admin Students Load Error:', loadError)
+      setError(loadError instanceof Error ? loadError.message : 'Students Load नहीं हो सके।')
+      setStudents([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadStudents()
+  }, [])
+
+  // चुने हुए Student के Test Attempts की मौजूदा Query सुरक्षित रखें
+  async function loadAttempts(student: Student) {
+    setSelectedStudent(student)
+    setAttempts([])
+    setAttemptError('')
+    setAttemptLoading(true)
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from('test_attempts')
+        .select(`
+          id,
+          test_id,
+          started_at,
+          submitted_at,
+          status,
+          total_questions,
+          attempted_questions,
+          correct_answers,
+          wrong_answers,
+          unanswered_questions,
+          obtained_marks,
+          total_marks,
+          time_taken_seconds,
+          tests ( title )
+        `)
+        .eq('user_id', student.student_id)
+        .order('started_at', { ascending: false })
+
+      if (queryError) throw queryError
+
+      setAttempts((data ?? []) as unknown as TestAttempt[])
+    } catch (loadError) {
+      console.error('Student Attempts Load Error:', loadError)
+      setAttemptError(loadError instanceof Error ? loadError.message : 'Test Attempts Load नहीं हुए।')
+    } finally {
+      setAttemptLoading(false)
+    }
+  }
+
+  // Search और Activity Filter दोनों को एक साथ लागू करें
+  const filteredStudents = useMemo(() => {
+    const searchText = search.trim().toLowerCase()
+
+    return students.filter((student) => {
+      const matchesSearch =
+        (student.full_name || '').toLowerCase().includes(searchText) ||
+        (student.email || '').toLowerCase().includes(searchText) ||
+        (student.mobile_number || '').includes(searchText)
+
+      const attemptCount = Number(student.total_attempts ?? 0)
+      const matchesFilter =
+        filter === 'all' ||
+        (filter === 'attempted' && attemptCount > 0) ||
+        (filter === 'not-started' && attemptCount === 0)
+
+      return matchesSearch && matchesFilter
+    })
+  }, [students, search, filter])
+
+  // Student की संख्या से Summary Cards बनाएं
+  const summary = useMemo(() => {
+    const active = students.filter((student) => Number(student.total_attempts ?? 0) > 0).length
+    const attemptsCount = students.reduce(
+      (total, student) => total + Number(student.total_attempts ?? 0),
+      0,
+    )
+
+    return {
+      total: students.length,
+      active,
+      notStarted: students.length - active,
+      attempts: attemptsCount,
+    }
+  }, [students])
+
+  // Date को सुरक्षित और readable format में दिखाएँ
+  function formatDate(date: string | null) {
+    if (!date) return '—'
+
+    const parsedDate = new Date(date)
+    if (Number.isNaN(parsedDate.getTime())) return '—'
+
+    return parsedDate.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
+  }
+
+  // Seconds को Minutes और Seconds में बदलें
+  function formatTime(seconds: number) {
+    const safeSeconds = Number(seconds ?? 0)
+    const minutes = Math.floor(safeSeconds / 60)
+    const remainingSeconds = safeSeconds % 60
+    return `${minutes}m ${remainingSeconds}s`
+  }
+
+  function closeStudentDetails() {
+    setSelectedStudent(null)
+    setAttempts([])
+    setAttemptError('')
+  }
+
+  return (
+    <div className="students-page">
+      {/* Navy Hero Header */}
+      <section className="students-hero">
+        <div className="students-hero-content">
+          <span className="students-eyebrow">STUDENT DIRECTORY</span>
+          <h1>Students Management</h1>
+          <p>Registered learners, उनकी activity और test performance एक जगह देखें।</p>
+          <div className="students-hero-meta">
+            <span><Users size={15} /> {summary.total.toLocaleString('en-IN')} Registered</span>
+            <span><Activity size={15} /> {summary.active.toLocaleString('en-IN')} Active Learners</span>
+          </div>
+        </div>
+        <button
+          className="students-refresh-button"
+          type="button"
+          onClick={loadStudents}
+          disabled={loading}
+        >
+          <RefreshCw size={17} className={loading ? 'students-spin' : ''} />
+          {loading ? 'Refreshing...' : 'Refresh Students'}
+        </button>
+        <div className="students-hero-decoration" aria-hidden="true">
+          <GraduationCap size={104} />
+        </div>
+      </section>
+
+      {/* Live Summary Cards */}
+      <section className="students-summary-grid" aria-label="Student summary">
+        <article className="students-summary-card students-summary-primary">
+          <div className="students-summary-icon"><Users size={21} /></div>
+          <span>Total Students</span>
+          <strong>{summary.total.toLocaleString('en-IN')}</strong>
+          <small>All registered learners</small>
+        </article>
+        <article className="students-summary-card">
+          <div className="students-summary-icon students-icon-green"><Activity size={21} /></div>
+          <span>Active Learners</span>
+          <strong>{summary.active.toLocaleString('en-IN')}</strong>
+          <small>At least one test attempt</small>
+        </article>
+        <article className="students-summary-card">
+          <div className="students-summary-icon students-icon-orange"><GraduationCap size={21} /></div>
+          <span>Not Started</span>
+          <strong>{summary.notStarted.toLocaleString('en-IN')}</strong>
+          <small>No test attempts recorded</small>
+        </article>
+        <article className="students-summary-card">
+          <div className="students-summary-icon students-icon-purple"><ClipboardList size={21} /></div>
+          <span>Total Attempts</span>
+          <strong>{summary.attempts.toLocaleString('en-IN')}</strong>
+          <small>Across all registered students</small>
+        </article>
+      </section>
+
+      {error && (
+        <div className="students-error" role="alert">
+          <strong>Students Load Error</strong>
+          <span>{error}</span>
+          <button type="button" onClick={loadStudents}>Try Again</button>
+        </div>
+      )}
+
+      {/* Directory, Search and Filters */}
+      <section className="students-directory-panel">
+        <div className="students-directory-heading">
+          <div>
+            <span className="students-section-kicker">LEARNER DIRECTORY</span>
+            <h2>Registered Students</h2>
+            <p>Student profile और उनके test attempts देखने के लिए View Details चुनें।</p>
+          </div>
+          <span className="students-result-count">
+            {loading ? 'Loading...' : `${filteredStudents.length} of ${students.length} students`}
+          </span>
+        </div>
+
+        <div className="students-toolbar">
+          <div className="students-search">
+            <Search size={18} />
+            <input
+              type="search"
+              placeholder="Name, Email या Mobile Number से खोजें..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search students"
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="students-filter-group" aria-label="Filter students">
+            <button
+              type="button"
+              className={filter === 'all' ? 'active' : ''}
+              onClick={() => setFilter('all')}
+            >
+              All <span>{students.length}</span>
+            </button>
+            <button
+              type="button"
+              className={filter === 'attempted' ? 'active' : ''}
+              onClick={() => setFilter('attempted')}
+            >
+              Active <span>{summary.active}</span>
+            </button>
+            <button
+              type="button"
+              className={filter === 'not-started' ? 'active' : ''}
+              onClick={() => setFilter('not-started')}
+            >
+              Not Started <span>{summary.notStarted}</span>
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="students-state">
+            <RefreshCw size={25} className="students-spin" />
+            <strong>Students Load हो रहे हैं...</strong>
+            <span>Supabase से registered student records प्राप्त किए जा रहे हैं।</span>
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="students-state">
+            <Users size={29} />
+            <strong>{students.length === 0 ? 'अभी कोई Student Registered नहीं है।' : 'कोई Student नहीं मिला।'}</strong>
+            <span>
+              {students.length === 0
+                ? 'नया student register होने पर उसकी जानकारी यहाँ दिखाई देगी।'
+                : 'Search या Filter बदलकर दोबारा देखें।'}
+            </span>
+            {(search || filter !== 'all') && (
+              <button
+                type="button"
+                className="students-reset-button"
+                onClick={() => {
+                  setSearch('')
+                  setFilter('all')
+                }}
+              >
+                Clear Search & Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="students-table-scroll">
+            <table className="students-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Contact Details</th>
+                  <th>Registered On</th>
+                  <th>Test Attempts</th>
+                  <th>Activity</th>
+                  <th>Account Status</th>
+                  <th>Profile</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStudents.map((student) => {
+                  const attemptCount = Number(student.total_attempts ?? 0)
+                  const hasAttempted = attemptCount > 0
+
+                  return (
+                    <tr key={student.student_id}>
+                      <td>
+                        <div className="students-name-cell">
+                          <span className="students-avatar">
+                            {(student.full_name || student.email || 'S').trim().charAt(0).toUpperCase()}
+                          </span>
+                          <div>
+                            <strong>{student.full_name || 'Name Not Available'}</strong>
+                            <small>ID: {student.student_id.slice(0, 8)}...</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="students-contact-cell">
+                          <span><Mail size={13} /> {student.email || 'Email not available'}</span>
+                          <span><Phone size={13} /> {student.mobile_number || 'Mobile not available'}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="students-date-cell">
+                          <CalendarDays size={14} /> {formatDate(student.registered_at)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong className="students-attempt-number">{attemptCount}</strong>
+                      </td>
+                      <td>
+                        <span className={`students-activity-badge ${hasAttempted ? 'is-active' : 'is-new'}`}>
+                          <span />
+                          {hasAttempted ? 'Active' : 'Not Started'}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            padding: '5px 10px',
+                            borderRadius: '999px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            background: student.account_status === 'blocked' ? 'var(--tk-danger-bg)' : 'var(--tk-success-bg)',
+                            color: student.account_status === 'blocked' ? 'var(--tk-danger-text)' : 'var(--tk-success-text)',
+                          }}
+                        >
+                          {student.account_status === 'blocked' ? 'Blocked' : 'Active'}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          className="students-view-button"
+                          type="button"
+                          onClick={() => loadAttempts(student)}
+                        >
+                          <Eye size={15} /> View Details
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Selected Student Profile and Attempt History */}
+      {selectedStudent && (
+        <section className="students-details-panel">
+          <div className="students-details-heading">
+            <div>
+              <span className="students-section-kicker">STUDENT PROFILE</span>
+              <h2>{selectedStudent.full_name || 'Name Not Available'}</h2>
+              <p>इस Student की registration details और test history</p>
+            </div>
+            <button className="students-close-button" type="button" onClick={closeStudentDetails}>
+              <X size={17} /> Close Details
+            </button>
+          </div>
+
+          <div className="students-profile-grid">
+            <div><span><Mail size={14} /> Email Address</span><strong>{selectedStudent.email || '—'}</strong></div>
+            <div><span><Phone size={14} /> Mobile Number</span><strong>{selectedStudent.mobile_number || '—'}</strong></div>
+            <div><span><CalendarDays size={14} /> Registration Date</span><strong>{formatDate(selectedStudent.registered_at)}</strong></div>
+            <div><span><ClipboardList size={14} /> Total Attempts</span><strong>{Number(selectedStudent.total_attempts ?? 0)}</strong></div>
+          </div>
+
+          <div className="students-attempt-heading">
+            <div>
+              <h3>Test Attempts & Results</h3>
+              <p>Latest attempts पहले दिखाई जाएँगे।</p>
+            </div>
+            <span>{attempts.length} Records</span>
+          </div>
+
+          {attemptLoading ? (
+            <div className="students-state students-compact-state">
+              <RefreshCw size={22} className="students-spin" />
+              <strong>Test history Load हो रही है...</strong>
+            </div>
+          ) : attemptError ? (
+            <div className="students-error" role="alert">
+              <strong>Test History Load Error</strong>
+              <span>{attemptError}</span>
+              <button type="button" onClick={() => loadAttempts(selectedStudent)}>Try Again</button>
+            </div>
+          ) : attempts.length === 0 ? (
+            <div className="students-state students-compact-state">
+              <ClipboardList size={25} />
+              <strong>इस Student का कोई Test Attempt नहीं मिला।</strong>
+              <span>Test attempt होने के बाद उसकी history यहाँ दिखाई देगी।</span>
+            </div>
+          ) : (
+            <div className="students-table-scroll">
+              <table className="students-table students-attempts-table">
+                <thead>
+                  <tr>
+                    <th>Test Name</th>
+                    <th>Status</th>
+                    <th>Score</th>
+                    <th>Correct</th>
+                    <th>Wrong</th>
+                    <th>Unanswered</th>
+                    <th>Time Taken</th>
+                    <th>Submitted</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attempts.map((attempt) => (
+                    <tr key={attempt.id}>
+                      <td><strong>{attempt.tests?.title || 'Test'}</strong></td>
+                      <td>
+                        <span className={`students-attempt-status ${attempt.status === 'submitted' ? 'is-submitted' : 'is-progress'}`}>
+                          {attempt.status || 'Unknown'}
+                        </span>
+                      </td>
+                      <td><strong>{Number(attempt.obtained_marks ?? 0)} / {Number(attempt.total_marks ?? 0)}</strong></td>
+                      <td className="students-correct-value">{attempt.correct_answers ?? 0}</td>
+                      <td className="students-wrong-value">{attempt.wrong_answers ?? 0}</td>
+                      <td>{attempt.unanswered_questions ?? 0}</td>
+                      <td>{formatTime(attempt.time_taken_seconds)}</td>
+                      <td>{formatDate(attempt.submitted_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

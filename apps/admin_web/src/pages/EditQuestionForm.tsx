@@ -1,0 +1,296 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertCircle, Save, X } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+
+type OptionValue = { id?: string; hi: string; en: string }
+type FormValue = {
+  subject_id: string; topic_id: string
+  question_hi: string; question_en: string
+  explanation_hi: string; explanation_en: string
+  question_origin: 'practice' | 'pyq'; original_exam_name: string; original_exam_year: string
+  source_name: string; source_title: string; source_url: string; source_page: string
+  marks: string; negative_marks: string; correct_option: string
+}
+type Props = { questionId: string; onClose: () => void; onSaved: () => void }
+
+const fieldStyle = { width: '100%', boxSizing: 'border-box' as const, padding: '10px 12px', border: '1px solid var(--admin-input-border)', borderRadius: '8px', fontSize: '14px', background: 'var(--admin-surface-raised)', color: 'var(--admin-text)' }
+const labelStyle = { display: 'grid', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--admin-label)' }
+const sectionStyle = { border: '1px solid var(--admin-border)', borderRadius: '10px', padding: '16px', marginBottom: '14px' }
+
+export default function EditQuestionForm({ questionId, onClose, onSaved }: Props) {
+  const [form, setForm] = useState<FormValue>({
+    subject_id: '', topic_id: '', question_hi: '', question_en: '',
+    explanation_hi: '', explanation_en: '', question_origin: 'practice',
+    original_exam_name: '', original_exam_year: '', source_name: '', source_title: '',
+    source_url: '', source_page: '', marks: '1', negative_marks: '0', correct_option: 'A',
+  })
+  const [options, setOptions] = useState<OptionValue[]>([
+    { hi: '', en: '' }, { hi: '', en: '' }, { hi: '', en: '' }, { hi: '', en: '' },
+  ])
+  const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([])
+  const [topics, setTopics] = useState<{ id: string; subject_id: string; name: string }[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const filteredTopics = useMemo(() => topics.filter(item => item.subject_id === form.subject_id), [topics, form.subject_id])
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      setLoading(true)
+      setError('')
+      try {
+        const [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult] = await Promise.all([
+          supabase.from('subjects').select('id,name').order('sort_order'),
+          supabase.from('topics').select('id,subject_id,name').order('sort_order'),
+          supabase.from('questions').select('id,subject_id,topic_id,question_text_hi,question_text_en,question_text,question_origin,original_exam_name,original_exam_year,marks,negative_marks').eq('id', questionId).single(),
+          supabase.from('question_options').select('id,option_text,option_text_hi,option_text_en,sort_order').eq('question_id', questionId).order('sort_order'),
+          supabase.from('question_answers').select('correct_option_id').eq('question_id', questionId).limit(1),
+          supabase.from('question_explanations').select('explanation_text,explanation_text_hi,explanation_text_en').eq('question_id', questionId).limit(1),
+          supabase.from('question_sources').select('source_name,source_title,source_url,source_page').eq('question_id', questionId).limit(1),
+        ])
+        const failure = [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult].find(result => result.error)
+        if (failure?.error) throw failure.error
+        if (!active) return
+        const q = questionResult.data
+        // .single() के बावजूद TypeScript Data को null मान सकता है; आगे बढ़ने से पहले जाँचें।
+        if (!q) throw new Error('यह Question उपलब्ध नहीं है या Delete हो चुका है।')
+        const source = sourceResult.data?.[0]
+        const explanation = explanationResult.data?.[0]
+        const optionRows = optionsResult.data || []
+        if (optionRows.length !== 4) throw new Error('इस Question के चार Options उपलब्ध नहीं हैं। पहले Data ठीक करें।')
+        const correctId = answerResult.data?.[0]?.correct_option_id
+        const correctIndex = optionRows.findIndex(option => option.id === correctId)
+        setSubjects(subjectsResult.data || [])
+        setTopics(topicsResult.data || [])
+        setForm({
+          subject_id: q.subject_id || '', topic_id: q.topic_id || '',
+          question_hi: q.question_text_hi || q.question_text || '', question_en: q.question_text_en || '',
+          explanation_hi: explanation?.explanation_text_hi || explanation?.explanation_text || '',
+          explanation_en: explanation?.explanation_text_en || '',
+          question_origin: q.question_origin === 'pyq' ? 'pyq' : 'practice',
+          original_exam_name: q.original_exam_name || '', original_exam_year: q.original_exam_year ? String(q.original_exam_year) : '',
+          source_name: source?.source_name || '', source_title: source?.source_title || '',
+          source_url: source?.source_url || '', source_page: source?.source_page || '',
+          marks: String(q.marks ?? 1), negative_marks: String(q.negative_marks ?? 0),
+          correct_option: ['A', 'B', 'C', 'D'][correctIndex] || 'A',
+        })
+        setOptions(optionRows.map(option => ({
+          id: option.id, hi: option.option_text_hi || option.option_text || '', en: option.option_text_en || '',
+        })))
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Question Data लोड नहीं हुआ।')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [questionId])
+
+  function updateField<K extends keyof FormValue>(key: K, value: FormValue[K]) {
+    setForm(previous => ({ ...previous, [key]: value, ...(key === 'subject_id' ? { topic_id: '' } : {}) }))
+  }
+  function updateOption(index: number, key: 'hi' | 'en', value: string) {
+    setOptions(previous => previous.map((item, i) => i === index ? { ...item, [key]: value } : item))
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    setError('')
+    if (!form.subject_id || !form.topic_id) return setError('Subject और Topic चुनना जरूरी है।')
+    if (!form.question_hi.trim() || !form.question_en.trim()) return setError('Question Hindi और English दोनों में भरें।')
+    if (options.length !== 4 || options.some(item => !item.hi.trim() || !item.en.trim())) return setError('चारों Options Hindi और English दोनों में भरें।')
+    if (form.question_origin === 'pyq' && (!form.original_exam_name.trim() || !/^\d{4}$/.test(form.original_exam_year) || Number(form.original_exam_year) < 1950 || Number(form.original_exam_year) > new Date().getFullYear())) return setError('PYQ के लिए सही Exam Name और Year भरें।')
+    const marks = Number(form.marks)
+    const negativeMarks = Number(form.negative_marks)
+    if (!Number.isFinite(marks) || marks <= 0 || !Number.isFinite(negativeMarks) || negativeMarks < 0 || negativeMarks > marks) return setError('Marks शून्य से अधिक और Negative Marks, Marks से अधिक नहीं होने चाहिए।')
+    try {
+      const url = new URL(form.source_url.trim())
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+    } catch { return setError('Valid HTTP/HTTPS Source URL भरें।') }
+    if (!form.source_name.trim() || !form.source_title.trim()) return setError('Source Name और Source Title जरूरी हैं।')
+
+    setSaving(true)
+    try {
+      // उसी Topic में अपने Question को छोड़कर Duplicate Question रोकें।
+      const { data: existing, error: duplicateError } = await supabase.from('questions')
+        .select('id,question_text_hi,question_text_en').eq('topic_id', form.topic_id).neq('id', questionId)
+      if (duplicateError) throw duplicateError
+      const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim()
+      const hi = normalize(form.question_hi), en = normalize(form.question_en)
+      if ((existing || []).some(item => (item.question_text_hi && normalize(item.question_text_hi) === hi) || (item.question_text_en && normalize(item.question_text_en) === en))) {
+        throw new Error('इस Topic में मिलता-जुलता Question पहले से मौजूद है।')
+      }
+
+      // Main Question Update करें; उसी Question ID से Test Mappings सुरक्षित रहेंगी।
+      const { error: questionError } = await supabase.from('questions').update({
+        subject_id: form.subject_id, topic_id: form.topic_id,
+        question_text: form.question_hi.trim(), question_text_hi: form.question_hi.trim(),
+        question_text_en: form.question_en.trim(), question_type: 'single_choice',
+        question_origin: form.question_origin,
+        original_exam_name: form.question_origin === 'pyq' ? form.original_exam_name.trim() : null,
+        original_exam_year: form.question_origin === 'pyq' ? Number(form.original_exam_year) : null,
+        marks, negative_marks: negativeMarks, updated_at: new Date().toISOString(),
+      }).eq('id', questionId)
+      if (questionError) throw questionError
+
+      // सभी जुड़े Tests में Marks एक समान रखें, क्योंकि Grading Mapping से होती है।
+      const { error: mappingError } = await supabase.from('test_questions')
+        .update({ marks, negative_marks: negativeMarks }).eq('question_id', questionId)
+      if (mappingError) throw mappingError
+
+      // पहले Correct Answer हटाएँ, फिर पुराने Options बदलें ताकि Foreign Key सुरक्षित रहे।
+      const { error: answerDeleteError } = await supabase.from('question_answers').delete().eq('question_id', questionId)
+      if (answerDeleteError) throw answerDeleteError
+      const { error: optionDeleteError } = await supabase.from('question_options').delete().eq('question_id', questionId)
+      if (optionDeleteError) throw optionDeleteError
+
+      const optionRows = options.map((option, index) => ({
+        question_id: questionId, option_text: option.hi.trim(),
+        option_text_hi: option.hi.trim(), option_text_en: option.en.trim(), sort_order: index + 1,
+      }))
+      const { data: savedOptions, error: optionInsertError } = await supabase.from('question_options')
+        .insert(optionRows).select('id,sort_order')
+      if (optionInsertError) throw optionInsertError
+      const correctIndex = ['A', 'B', 'C', 'D'].indexOf(form.correct_option)
+      const correctOption = savedOptions?.find(item => item.sort_order === correctIndex + 1)
+      if (!correctOption) throw new Error('Correct Answer Option Save नहीं हुआ।')
+      const { error: answerInsertError } = await supabase.from('question_answers')
+        .insert({ question_id: questionId, correct_option_id: correctOption.id })
+      if (answerInsertError) throw answerInsertError
+
+      // Explanation खाली करने पर पुरानी Explanation हटाएँ, अन्यथा Upsert करें।
+      if (form.explanation_hi.trim() || form.explanation_en.trim()) {
+        const { error: explanationError } = await supabase.from('question_explanations').upsert({
+          question_id: questionId,
+          explanation_text: form.explanation_hi.trim() || form.explanation_en.trim(),
+          explanation_text_hi: form.explanation_hi.trim() || null,
+          explanation_text_en: form.explanation_en.trim() || null,
+        }, { onConflict: 'question_id' })
+        if (explanationError) throw explanationError
+      } else {
+        const { error: explanationDeleteError } = await supabase.from('question_explanations').delete().eq('question_id', questionId)
+        if (explanationDeleteError) throw explanationDeleteError
+      }
+
+      // Source Metadata Admin-only Table में Update करें।
+      const { error: sourceError } = await supabase.from('question_sources').upsert({
+        question_id: questionId, source_name: form.source_name.trim(),
+        source_title: form.source_title.trim(), source_url: form.source_url.trim(),
+        source_page: form.source_page.trim() || null,
+      }, { onConflict: 'question_id' })
+      if (sourceError) throw sourceError
+
+      // Content Edit होने पर पुरानी Approval और तीनों Verifications अमान्य होंगी।
+      // Question को दोबारा Pending Review में भेजें; कोई Verification स्वतः न करें।
+      const { error: reviewError } = await supabase.from('question_quality_reviews').upsert({
+        question_id: questionId, review_status: 'pending',
+        quality_score: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? 90 : 100,
+        quality_issues: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? ['Explanation उपलब्ध नहीं है।'] : [],
+        review_note: 'Question content edited; re-verification required.',
+        reviewed_by: null, reviewed_at: null,
+        source_verified: false, answer_verified: false, fact_verified: false,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'question_id' })
+      if (reviewError) throw reviewError
+
+      onSaved()
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Question Update नहीं हुआ।')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const input = (key: keyof FormValue, label: string, required = false, type = 'text') => (
+    <label style={labelStyle}>{label}
+      <input style={fieldStyle} type={type} value={String(form[key])} required={required}
+        onChange={event => updateField(key, event.target.value as FormValue[typeof key])} disabled={saving} />
+    </label>
+  )
+
+  return (
+    <div className="q-preview-overlay" style={{ zIndex: 1300 }}>
+      <div className="q-preview-modal" style={{ width: 'min(980px, 96vw)', maxHeight: '92vh', overflowY: 'auto' }}>
+        <div className="q-preview-heading"><h3>Edit Existing Question / प्रश्न Edit करें</h3>
+          <button type="button" onClick={onClose} disabled={saving}><X size={19} /></button>
+        </div>
+        {error && <div className="q-advanced-error"><AlertCircle size={17} /> {error}</div>}
+        {loading ? <p>Question Data लोड हो रहा है...</p> : (
+          <form onSubmit={handleSubmit}>
+            <section style={sectionStyle}><h4>Subject & Topic / विषय और टॉपिक</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+                <label style={labelStyle}>Subject
+                  <select style={fieldStyle} value={form.subject_id} required onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
+                    <option value="">Subject चुनें</option>{subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+                <label style={labelStyle}>Topic
+                  <select style={fieldStyle} value={form.topic_id} required onChange={event => updateField('topic_id', event.target.value)} disabled={saving || !form.subject_id}>
+                    <option value="">Topic चुनें</option>{filteredTopics.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+              </div>
+            </section>
+            <section style={sectionStyle}><h4>Question / प्रश्न</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
+                <label style={labelStyle}>Question Hindi *<textarea style={{ ...fieldStyle, minHeight: 100 }} value={form.question_hi} required onChange={event => updateField('question_hi', event.target.value)} disabled={saving} /></label>
+                <label style={labelStyle}>Question English *<textarea style={{ ...fieldStyle, minHeight: 100 }} value={form.question_en} required onChange={event => updateField('question_en', event.target.value)} disabled={saving} /></label>
+              </div>
+            </section>
+            <section style={sectionStyle}><h4>Options / चार विकल्प और सही उत्तर</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
+                {options.map((item, index) => <div key={index} style={{ display: 'grid', gap: 8, border: '1px solid var(--admin-border)', borderRadius: 8, padding: 12 }}>
+                  <strong>Option {String.fromCharCode(65 + index)}</strong>
+                  <label style={labelStyle}>Hindi *<input style={fieldStyle} value={item.hi} required onChange={event => updateOption(index, 'hi', event.target.value)} disabled={saving} /></label>
+                  <label style={labelStyle}>English *<input style={fieldStyle} value={item.en} required onChange={event => updateOption(index, 'en', event.target.value)} disabled={saving} /></label>
+                </div>)}
+              </div>
+              <label style={{ ...labelStyle, marginTop: 12 }}>Correct Answer
+                <select style={fieldStyle} value={form.correct_option} onChange={event => updateField('correct_option', event.target.value)} disabled={saving}>
+                  {['A', 'B', 'C', 'D'].map(value => <option key={value} value={value}>Option {value}</option>)}
+                </select>
+              </label>
+            </section>
+            <section style={sectionStyle}><h4>Explanation / व्याख्या (Optional)</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
+                <label style={labelStyle}>Hindi<textarea style={{ ...fieldStyle, minHeight: 80 }} value={form.explanation_hi} onChange={event => updateField('explanation_hi', event.target.value)} disabled={saving} /></label>
+                <label style={labelStyle}>English<textarea style={{ ...fieldStyle, minHeight: 80 }} value={form.explanation_en} onChange={event => updateField('explanation_en', event.target.value)} disabled={saving} /></label>
+              </div>
+            </section>
+            <section style={sectionStyle}><h4>Classification / प्रश्न का प्रकार</h4>
+              <label style={labelStyle}>Question Origin
+                <select style={fieldStyle} value={form.question_origin} onChange={event => updateField('question_origin', event.target.value as FormValue['question_origin'])} disabled={saving}>
+                  <option value="practice">Practice Question</option><option value="pyq">Previous Year Question (PYQ)</option>
+                </select>
+              </label>
+              {form.question_origin === 'pyq' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12, marginTop: 12 }}>
+                {input('original_exam_name', 'Original Exam Name *', true)}{input('original_exam_year', 'Original Exam Year *', true, 'number')}
+              </div>}
+            </section>
+            <section style={sectionStyle}><h4>Source Details / स्रोत विवरण (Admin Only)</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+                {input('source_name', 'Source Name *', true)}{input('source_title', 'Source Title *', true)}
+                {input('source_url', 'Source URL *', true, 'url')}{input('source_page', 'Source Page / Section')}
+              </div>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>Source details केवल Admin verification के लिए हैं; Students को नहीं दिखाए जाते।</p>
+            </section>
+            <section style={sectionStyle}><h4>Marks / अंक</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+                {input('marks', 'Marks *', true, 'number')}{input('negative_marks', 'Negative Marks', true, 'number')}
+              </div>
+            </section>
+            <div className="q-quality-disclaimer">Save करने पर पुरानी Approval हटेगी और Question दोबारा Pending Review में जाएगा।</div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingBottom: 8, marginTop: 12 }}>
+              <button type="button" className="q-advanced-btn" onClick={onClose} disabled={saving}>Cancel</button>
+              <button type="submit" className="q-advanced-btn q-import-btn" disabled={saving}><Save size={16} /> {saving ? 'Saving...' : 'Update Question'}</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}

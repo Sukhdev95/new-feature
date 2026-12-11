@@ -1,0 +1,588 @@
+/* =========================================================
+   TESTKOSH BRAND SYSTEM — OCEAN TEAL + CORAL
+   Single source of truth for every Admin Web route.
+   Light and Dark modes are controlled by data-admin-theme.
+   ========================================================= */
+
+:root,
+.admin-layout[data-admin-theme="light"],
+html[data-admin-theme="light"] {
+  color-scheme: light;
+  --tk-page: #F4F8F7;
+  --tk-surface: #FFFFFF;
+  --tk-surface-soft: #EAF1EF;
+  --tk-surface-raised: #FFFFFF;
+  --tk-primary: #0F766E;
+  --tk-primary-hover: #115E59;
+  --tk-primary-soft: #DDF0EC;
+  --tk-accent: #F97316;
+  --tk-accent-soft: #FFEDD5;
+  --tk-text: #10201E;
+  --tk-heading: #10201E;
+  --tk-muted: #5B6F6C;
+  --tk-subtle: #5B6F6C;
+  --tk-border: #DCE6E4;
+  --tk-border-strong: #C3D3D0;
+  --tk-focus: #0F766E;
+  --tk-sidebar: #115E59;
+  --tk-sidebar-hover: #0F766E;
+  --tk-success: #15803D;
+  --tk-error: #DC2626;
+  --tk-warning: #D97706;
+  --tk-info: #0284C7;
+  --tk-success-soft: #E8F5EC;
+  --tk-error-soft: #FEECEC;
+  --tk-warning-soft: #FFF4DF;
+  --tk-info-soft: #E8F4FA;
+  --tk-success-bg: var(--tk-success-soft);
+  --tk-success-text: var(--tk-success);
+  --tk-warning-text: #92400E;
+  --tk-danger-bg: var(--tk-error-soft);
+  --tk-danger-text: var(--tk-error);
+  --tk-shadow: 0 4px 18px rgba(17, 24, 39, .06);
+
+  /* Compatibility aliases for older inline-style components. */
+  --admin-surface: var(--tk-surface);
+  --admin-surface-soft: var(--tk-surface-soft);
+  --admin-surface-raised: var(--tk-surface-raised);
+  --admin-text: var(--tk-text);
+  --admin-border: var(--tk-border);
+  --admin-input-border: var(--tk-border-strong);
+  --admin-heading: var(--tk-heading);
+  --admin-muted: var(--tk-muted);
+  --admin-label: var(--tk-text);
+  --admin-table-head: var(--tk-surface-soft);
+  --admin-row-border: var(--tk-border);
+  --tk-input-border: var(--tk-border-strong);
+  --tk-table-head: var(--tk-surface-soft);
+  --tk-row-border: var(--tk-border);
+}
+
+/* Dark Mode */
+.admin-layout[data-admin-theme="dark"],
+html[data-admin-theme="dark"] {
+  color-scheme: dark;
+  --tk-page: #0C1514;
+  --tk-surface: #142120;
+  --tk-surface-soft: #1B2D2B;
+  --tk-surface-raised: #1B2D2B;
+  --tk-primary: #2DD4BF;
+  --tk-primary-hover: #5EEAD4;
+  --tk-primary-soft: #17383A;
+  --tk-accent: #FB923C;
+  --tk-accent-soft: #3A2210;
+  --tk-text: #E8F3F1;
+  --tk-heading: #F4FBF9;
+  --tk-muted: #93A9A5;
+  --tk-subtle: #93A9A5;
+  --tk-border: #243836;
+  --tk-border-strong: #365350;
+  --tk-focus: #2DD4BF;
+  --tk-sidebar: #0A1211;
+  --tk-sidebar-hover: #1B2D2B;
+  --tk-success: #4ADE80;
+  --tk-error: #F87171;
+  --tk-warning: #FBBF24;
+  --tk-info: #38BDF8;
+  --tk-success-soft: #183A2B;
+  --tk-error-soft: #42252A;
+  --tk-warning-soft: #3D321B;
+  --tk-info-soft: #193746;
+  --tk-success-bg: var(--tk-success-soft);
+  --tk-success-text: #4ADE80;
+  --tk-warning-text: #FBBF24;
+  --tk-danger-bg: var(--tk-error-soft);
+  --tk-danger-text: #F87171;
+  --tk-shadow: 0 10px 28px rgba(0, 0, 0, .24);
+
+  --admin-surface: var(--tk-surface);
+  --admin-surface-soft: var(--tk-surface-soft);
+  --admin-surface-raised: var(--tk-surface-raised);
+  --admin-text: var(--tk-text);
+  --admin-border: var(--tk-border);
+  --admin-input-border: var(--tk-border-strong);
+  --admin-heading: var(--tk-heading);
+  --admin-muted: var(--tk-muted);
+  --admin-label: var(--tk-text);
+  --admin-table-head: var(--tk-surface-soft);
+  --admin-row-border: var(--tk-border);
+  --tk-input-border: var(--tk-border-strong);
+  --tk-table-head: var(--tk-surface-soft);
+  --tk-row-border: var(--tk-border);
+}
+
+/* App canvas, shell, login and loading surfaces */
+html, body, #root {
+  min-height: 100%;
+  background: var(--tk-page) !important;
+  color: var(--tk-text);
+}
+body { margin: 0; color-scheme: light; }
+html[data-admin-theme="dark"] body { color-scheme: dark; }
+.admin-layout, .admin-layout .dashboard-main {
+  min-height: 100vh;
+  background: var(--tk-page) !important;
+  color: var(--tk-text) !important;
+}
+.admin-layout > .sidebar {
+  background: var(--tk-sidebar) !important;
+  color: #FFFFFF !important;
+  border-color: var(--tk-border) !important;
+}
+.admin-layout .sidebar-brand-copy :is(strong,small),
+.admin-layout .sidebar-label,
+.admin-layout .menu-item,
+.admin-layout .logout-button { color: #FFFFFF !important; }
+.admin-layout .menu-item:hover,
+.admin-layout .menu-item.active {
+  background: var(--tk-sidebar-hover) !important;
+  color: #FFFFFF !important;
+}
+.admin-layout .menu-item.active { box-shadow: inset 3px 0 var(--tk-accent); }
+.admin-layout .sidebar-brand-copy strong span { color: var(--tk-accent) !important; }
+
+/* Typography — headings, labels, descriptions and helper text */
+.admin-layout .dashboard-main :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--tk-heading) !important;
+}
+.admin-layout .dashboard-main :is(p,small,label,li,td,th,legend,summary,dt,dd,figcaption) {
+  color: var(--tk-text);
+}
+.admin-layout .dashboard-main :is(
+  .muted,[class*="muted"],[class*="hint"],[class*="helper"],
+  [class*="description"],[class*="subtitle"],[class*="caption"],
+  .text-secondary,.secondary-text
+) { color: var(--tk-muted) !important; }
+
+/* All common surfaces and nested workspace cards */
+.admin-layout .dashboard-main :is(
+  .dashboard-hero,.dashboard-panel,.activity-panel,.stat-card,
+  .dashboard-actions-panel,.dashboard-review-panel,.dashboard-activity-panel,
+  .exam-form,.exam-table-card,.subject-panel,.topic-panel,
+  .management-card,.management-form,.q-advanced-panel,.q-list-card,
+  .q-import-card,.q-quality-card,.q-review-queue,.q-review-card,
+  .notification-form-card,.notification-table-card,
+  .analytics-filter-panel,.analytics-chart-card,.analytics-data-panel,
+  .students-panel,.students-table-card,.students-summary-card,
+  .students-directory-panel,.students-details-panel,
+  .step23-panel,.step23-stat-card,.step24-panel,
+  .q-quality-disclaimer,.q-filter-context-note,.empty-state,
+  .step23-empty-state,.q-advanced-empty,.notification-empty,
+  .dashboard-empty-activity
+) {
+  background: var(--tk-surface) !important;
+  background-color: var(--tk-surface) !important;
+  border-color: var(--tk-border) !important;
+  color: var(--tk-text) !important;
+  box-shadow: var(--tk-shadow);
+}
+
+/* Legacy naming bridge for cards, panels, forms, modals and tables.
+   Excludes controls and semantic badges to preserve interaction and status meaning. */
+.admin-layout .dashboard-main :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="form"],
+  [class*="table-card"],[class*="modal-content"],[class*="filter"],
+  [class*="summary"],[class*="stats"],[class*="section-box"]
+ ):not(button):not(a):not(input):not(select):not(textarea):not([class*="badge"]):not([class*="status"]):not([class*="tag"]):not([class*="pill"]):not([class*="icon"]) {
+  background-color: var(--tk-surface) !important;
+  color: var(--tk-text);
+  border-color: var(--tk-border);
+}
+.admin-layout .dashboard-main :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="form"],
+  [class*="table-card"],[class*="modal-content"],[class*="filter"],
+  [class*="summary"],[class*="stats"]
+) :is(h1,h2,h3,h4,h5,h6,strong,b) {
+  color: var(--tk-heading) !important;
+}
+.admin-layout .dashboard-main :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="form"],
+  [class*="table-card"],[class*="modal-content"],[class*="filter"],
+  [class*="summary"],[class*="stats"]
+) :is(p,small,label,span,li,td,th,legend,figcaption):not([class*="badge"]):not([class*="status"]):not([class*="tag"]):not([class*="pill"]) {
+  color: var(--tk-text);
+}
+
+/* Premium hero panels */
+.admin-layout .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero) {
+  background: linear-gradient(120deg, var(--tk-primary), var(--tk-primary-hover)) !important;
+  border-color: var(--tk-primary) !important;
+  color: #FFFFFF !important;
+}
+.admin-layout .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero) :is(h1,h2,h3,p,span,strong) {
+  color: #FFFFFF !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero),
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero) :is(h1,h2,h3,p,span,strong) {
+  color: #052E2A !important;
+}
+
+/* Primary, secondary and gold-accent actions */
+.admin-layout .dashboard-main :is(
+  .primary-button,.primary-btn,.q-primary-btn,.notification-btn.primary,
+  .create-test-button,.create-button,.btn-primary
+) {
+  background: var(--tk-primary) !important;
+  border-color: var(--tk-primary) !important;
+  color: #FFFFFF !important;
+}
+.admin-layout .dashboard-main :is(
+  .primary-button,.primary-btn,.q-primary-btn,.notification-btn.primary,
+  .create-test-button,.create-button,.btn-primary
+):hover {
+  background: var(--tk-primary-hover) !important;
+  border-color: var(--tk-primary-hover) !important;
+}
+.admin-layout .dashboard-main :is(
+  .secondary-btn,.secondary-button,.q-icon-btn,.q-edit-btn,.q-cancel-btn,
+  .q-close-btn,.notification-btn.secondary,.notification-close-btn,
+  .review-history-actions button,.q-bulk-actions button
+) {
+  background: var(--tk-surface-soft) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border-strong) !important;
+}
+.admin-layout .dashboard-main :is(.premium-badge,.rank-badge,.gold-badge,.leaderboard-rank) {
+  background: var(--tk-accent-soft) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-accent) !important;
+}
+
+/* Forms, dropdowns, disabled states and focus rings */
+.admin-layout .dashboard-main :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,textarea
+) {
+  background: var(--tk-surface-raised) !important;
+  color: var(--tk-text) !important;
+  border: 1px solid var(--tk-input-border) !important;
+}
+.admin-layout .dashboard-main :is(input,textarea)::placeholder {
+  color: var(--tk-muted) !important;
+  opacity: 1;
+}
+.admin-layout .dashboard-main select option {
+  background: var(--tk-surface-raised);
+  color: var(--tk-text);
+}
+.admin-layout .dashboard-main :is(input,select,textarea):disabled {
+  background: var(--tk-surface-soft) !important;
+  color: var(--tk-muted) !important;
+  border-color: var(--tk-border) !important;
+  opacity: 1;
+}
+.admin-layout .dashboard-main button:disabled { opacity: .62; cursor: not-allowed; }
+.admin-layout .dashboard-main :is(button,a,input,select,textarea):focus-visible {
+  outline: 3px solid var(--tk-focus);
+  outline-offset: 2px;
+}
+
+/* Tables */
+.admin-layout .dashboard-main table { color: var(--tk-text); }
+.admin-layout .dashboard-main table thead th,
+.admin-layout .dashboard-main table th {
+  background: var(--tk-surface-soft) !important;
+  color: var(--tk-heading) !important;
+  border-color: var(--tk-border) !important;
+}
+.admin-layout .dashboard-main table td,
+.admin-layout .dashboard-main table tbody tr {
+  background: var(--tk-surface) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border) !important;
+}
+.admin-layout .dashboard-main table tbody tr:nth-child(even) td {
+  background: var(--tk-surface-soft) !important;
+}
+
+/* Semantic statuses: exact brand status colors in both modes */
+.admin-layout .dashboard-main :is(.success,.is-success,.status-active,.published,.q-advanced-success,.q-review-approved) {
+  background: var(--tk-success-soft) !important;
+  color: var(--tk-success) !important;
+  border-color: var(--tk-success) !important;
+}
+.admin-layout .dashboard-main :is(.warning,.is-warning,.pending,.status-pending,.q-review-pending) {
+  background: var(--tk-warning-soft) !important;
+  color: #92400E !important;
+  border-color: var(--tk-warning) !important;
+}
+.admin-layout .dashboard-main :is(.danger,.is-danger,.blocked,.unpublished,.status-blocked,.q-review-rejected) {
+  background: var(--tk-error-soft) !important;
+  color: var(--tk-error) !important;
+  border-color: var(--tk-error) !important;
+}
+.admin-layout .dashboard-main :is(.info,.is-info,.status-info,.review-status) {
+  background: var(--tk-info-soft) !important;
+  color: var(--tk-info) !important;
+  border-color: var(--tk-info) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.success,.is-success,.status-active,.published,.q-advanced-success,.q-review-approved) {
+  background: var(--tk-success-soft) !important; color: #86EFAC !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.warning,.is-warning,.pending,.status-pending,.q-review-pending) {
+  background: var(--tk-warning-soft) !important; color: #FCD34D !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.danger,.is-danger,.blocked,.unpublished,.status-blocked,.q-review-rejected) {
+  background: var(--tk-error-soft) !important; color: #FCA5A5 !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.info,.is-info,.status-info,.review-status) {
+  background: var(--tk-info-soft) !important; color: #7DD3FC !important;
+}
+
+/* Legacy review / import / notification panels */
+.admin-layout .dashboard-main :is(
+  .q-modal,.q-option-editor,.q-preview-detail-modal,.q-preview-detail-section,
+  .q-preview-detail-footer,.review-history-notice,.q-preview-source,
+  .q-duplicate-overview,.q-duplicate-filter-control,.q-admin-verification,
+  .q-preview-verification-grid > div,.q-preview-options-list article,
+  .q-source-status-chip,.q-preview-section,.q-preview-meta,
+  .q-modal-header,.q-modal-footer,.q-preview-detail-header
+) {
+  background: var(--tk-surface) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border) !important;
+}
+
+/* Login */
+.login-page,.loading-screen {
+  background: var(--tk-page) !important;
+  color: var(--tk-text) !important;
+}
+.login-card {
+  background: var(--tk-surface) !important;
+  color: var(--tk-text) !important;
+  border: 1px solid var(--tk-border) !important;
+  box-shadow: var(--tk-shadow);
+}
+.login-card :is(h1,label) { color: var(--tk-heading) !important; }
+.login-card p { color: var(--tk-muted) !important; }
+.login-card :is(input,select,textarea) {
+  background: var(--tk-surface-raised) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border-strong) !important;
+}
+.login-card .primary-button {
+  background: var(--tk-primary) !important;
+  color: #FFFFFF !important;
+}
+.login-card .error-message {
+  background: var(--tk-error-soft) !important;
+  color: var(--tk-error) !important;
+}
+
+/* Gold is a controlled highlight, not a general background color. */
+.admin-layout .dashboard-main :is(.stat-icon,.dashboard-review-icon) {
+  background: var(--tk-primary-soft) !important;
+  color: var(--tk-primary) !important;
+}
+.admin-layout .dashboard-main :is(.gold-accent,.premium-accent,.rank-accent) {
+  color: var(--tk-accent) !important;
+}
+
+/* Scrollbars */
+.admin-layout,.admin-layout * { scrollbar-color: var(--tk-border-strong) transparent; }
+
+
+/* Final cascade guard: override legacy inline card backgrounds and text colors.
+   Layout CSS remains intact; the brand layer owns the rendered palette. */
+.admin-layout .dashboard-main [style*="background"]:not(button):not(a):not(input):not(select):not(textarea):not([class*="badge"]):not([class*="status"]):not([class*="tag"]):not([class*="pill"]):not([class*="icon"]) {
+  background-color: var(--tk-surface) !important;
+  border-color: var(--tk-border) !important;
+}
+.admin-layout .dashboard-main :is(p,span,small,label,strong,b,em,li,td,th,legend,figcaption,dt,dd) {
+  color: var(--tk-text) !important;
+}
+.admin-layout .dashboard-main :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--tk-heading) !important;
+}
+.admin-layout .dashboard-main :is(
+  [class*="muted"],[class*="hint"],[class*="helper"],[class*="description"],
+  [class*="subtitle"],[class*="caption"],.text-secondary,.secondary-text
+) {
+  color: var(--tk-muted) !important;
+}
+/* Restore semantic status text after the general typography normalization. */
+.admin-layout .dashboard-main :is(.success,.is-success,.status-active,.published,.q-advanced-success,.q-review-approved) {
+  color: var(--tk-success) !important;
+}
+.admin-layout .dashboard-main :is(.warning,.is-warning,.pending,.status-pending,.q-review-pending) {
+  color: #92400E !important;
+}
+.admin-layout .dashboard-main :is(.danger,.is-danger,.blocked,.unpublished,.status-blocked,.q-review-rejected) {
+  color: var(--tk-error) !important;
+}
+.admin-layout .dashboard-main :is(.info,.is-info,.status-info,.review-status) {
+  color: var(--tk-info) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.success,.is-success,.status-active,.published,.q-advanced-success,.q-review-approved) { color: #86EFAC !important; }
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.warning,.is-warning,.pending,.status-pending,.q-review-pending) { color: #FCD34D !important; }
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.danger,.is-danger,.blocked,.unpublished,.status-blocked,.q-review-rejected) { color: #FCA5A5 !important; }
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.info,.is-info,.status-info,.review-status) { color: #7DD3FC !important; }
+
+/* Text nested inside a semantic badge inherits its badge's foreground. */
+.admin-layout .dashboard-main :is(
+  .success,.is-success,.status-active,.published,.q-advanced-success,.q-review-approved,
+  .warning,.is-warning,.pending,.status-pending,.q-review-pending,
+  .danger,.is-danger,.blocked,.unpublished,.status-blocked,.q-review-rejected,
+  .info,.is-info,.status-info,.review-status
+) :is(span,strong,small) { color: inherit !important; }
+
+/* Native browser controls match the selected palette. */
+.admin-layout[data-admin-theme="light"] { color-scheme: light; }
+.admin-layout[data-admin-theme="dark"] { color-scheme: dark; }
+
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .primary-button,.primary-btn,.q-primary-btn,.notification-btn.primary,
+  .create-test-button,.create-button,.btn-primary
+) { color: #052E2A !important; }
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .primary-button,.primary-btn,.q-primary-btn,.notification-btn.primary,
+  .create-test-button,.create-button,.btn-primary
+):hover { color: #0F1220 !important; }
+
+
+/* Final brand polish: Deep Indigo + Sage Emerald */
+.admin-layout .dashboard-main :is(.create-test-button,.create-button,.q-submit-btn,.submit-button,.start-test-button) {
+  background: var(--tk-accent) !important;
+  border-color: var(--tk-accent) !important;
+  color: #2A1203 !important;
+}
+.admin-layout .dashboard-main :is(.create-test-button,.create-button,.q-submit-btn,.submit-button,.start-test-button):hover {
+  filter: brightness(.94);
+}
+.admin-layout .dashboard-main :is(.gold-badge,.premium-badge,.rank-badge,.leaderboard-rank) {
+  background: var(--tk-accent-soft) !important;
+  border-color: var(--tk-accent) !important;
+  color: var(--tk-accent) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.primary-button,.primary-btn,.q-primary-btn,.notification-btn.primary,.btn-primary) {
+  color: #052E2A !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.create-test-button,.create-button,.q-submit-btn,.submit-button,.start-test-button) {
+  color: #2A1203 !important;
+}
+
+
+/* Global typography lock: all Admin Web pages use the same Poppins family. */
+html, body, #root, .admin-layout, .admin-layout *, .login-page, .login-page * {
+  font-family: "Poppins", "Noto Sans Devanagari", sans-serif !important;
+}
+
+/* Ensure legacy white/light hardcoded surfaces cannot leak into Dark Mode. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  .dashboard-panel,.stat-card,.management-card,.management-form,.subject-panel,
+  .topic-panel,.exam-form,.exam-table-card,.students-panel,.students-table-card,
+  .analytics-filter-panel,.analytics-chart-card,.analytics-data-panel,
+  .notification-form-card,.notification-table-card,.q-advanced-panel,
+  .q-list-card,.q-import-card,.q-quality-card,.q-review-queue,.q-review-card
+) {
+  background: var(--tk-surface) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(input,select,textarea) {
+  background: var(--tk-surface-raised) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border-strong) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(input,select,textarea)::placeholder {
+  color: var(--tk-muted) !important;
+}
+
+/* FINAL DARK MODE NORMALIZATION
+   Legacy fixed light colors ko token palette se override karein. */
+html[data-admin-theme="dark"], html[data-admin-theme="dark"] body,
+html[data-admin-theme="dark"] #root {
+  color-scheme: dark;
+  background-color: var(--tk-page) !important;
+  color: var(--tk-text);
+}
+html[data-admin-theme="dark"] .login-page,
+html[data-admin-theme="dark"] .loading-screen {
+  background-color: var(--tk-page) !important;
+  color: var(--tk-text) !important;
+}
+.admin-layout[data-admin-theme="dark"],
+.admin-layout[data-admin-theme="dark"] .dashboard-main {
+  color-scheme: dark;
+  background-color: var(--tk-page) !important;
+  color: var(--tk-text) !important;
+}
+
+/* Common legacy surfaces across Dashboard, Tests, Students, Analytics, Notifications. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="form"],
+  [class*="table-card"],[class*="modal-content"],[class*="filter"],
+  [class*="summary"],[class*="section-box"],[class*="empty-state"],
+  [class*="detail-section"]
+):not(button):not(a):not(input):not(select):not(textarea):not([class*="badge"]):not([class*="status"]):not([class*="tag"]):not([class*="pill"]):not([class*="icon"]):not(.dashboard-hero):not(.step23-hero):not(.students-hero):not(.step24-hero) {
+  background-color: var(--tk-surface) !important;
+  border-color: var(--tk-border) !important;
+  color: var(--tk-text) !important;
+}
+
+/* Form controls and dropdown options. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea
+) {
+  background-color: var(--tk-surface-raised) !important;
+  color: var(--tk-text) !important;
+  border-color: var(--tk-border-strong) !important;
+  caret-color: var(--tk-text);
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main select option {
+  background-color: var(--tk-surface-raised) !important;
+  color: var(--tk-text) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(input,textarea)::placeholder {
+  color: var(--tk-muted) !important;
+  opacity: 1;
+}
+
+/* Tables. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main table,
+.admin-layout[data-admin-theme="dark"] .dashboard-main table tbody,
+.admin-layout[data-admin-theme="dark"] .dashboard-main table tbody tr {
+  background-color: var(--tk-surface) !important;
+  color: var(--tk-text) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main table :is(th,td) {
+  border-color: var(--tk-border) !important;
+  color: var(--tk-text) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main table thead th {
+  background-color: var(--tk-surface-soft) !important;
+  color: var(--tk-heading) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main table tbody tr:nth-child(even) td {
+  background-color: var(--tk-surface-soft) !important;
+}
+
+/* Inline legacy backgrounds: buttons, badges and status chips are intentionally excluded. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main [style*="background"]:not(button):not(a):not(input):not(select):not(textarea):not([class*="badge"]):not([class*="status"]):not([class*="tag"]):not([class*="pill"]):not([class*="icon"]) {
+  background-color: var(--tk-surface) !important;
+  border-color: var(--tk-border) !important;
+}
+
+/* Readable default text and muted helper text. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--tk-heading) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(p,label,li,td,th,legend,dt,dd,figcaption):not([class*="badge"]):not([class*="status"]):not([class*="tag"]) {
+  color: var(--tk-text);
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(
+  [class*="muted"],[class*="hint"],[class*="helper"],
+  [class*="description"],[class*="subtitle"],[class*="caption"]
+) {
+  color: var(--tk-muted) !important;
+}
+
+/* Preserve the branded hero gradient and its dark-mode foreground. */
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero) {
+  background: linear-gradient(120deg,var(--tk-primary),var(--tk-primary-hover)) !important;
+  border-color: var(--tk-primary) !important;
+}
+.admin-layout[data-admin-theme="dark"] .dashboard-main :is(.dashboard-hero,.step23-hero,.students-hero,.step24-hero) :is(h1,h2,h3,p,span,strong) {
+  color: #052E2A !important;
+}

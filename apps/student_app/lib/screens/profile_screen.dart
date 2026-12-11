@@ -1,0 +1,670 @@
+
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'testkosh_theme.dart';
+
+import 'auth_screen.dart';
+import '../services/fcm_service.dart';
+// App की भाषा प्राप्त करने और बदलने की Service
+import '../services/language_service.dart';
+// भाषा चुनने का Widget
+import '../widgets/language_selector.dart';
+import '../widgets/theme_selector.dart';
+
+// Student की Profile और Logout Screen
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  // Supabase Database से कनेक्शन
+  final supabase = Supabase.instance.client;
+
+  // Student की Profile जानकारी लाने के लिए Future
+  late Future<Map<String, dynamic>?> profileFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Screen खुलते ही Profile Database से लाएँ
+    profileFuture = loadProfile();
+  }
+
+  // Supabase profiles Table से Student की जानकारी प्राप्त करना
+  Future<Map<String, dynamic>?> loadProfile() async {
+    final user = supabase.auth.currentUser;
+
+    // अगर कोई User Login नहीं है तो null लौटाएँ
+    if (user == null) return null;
+
+    final response = await supabase
+        .from('profiles')
+        .select()
+        .eq('id', user.id)
+        .maybeSingle();
+
+    return response;
+  }
+
+  // GitHub Pages पर प्रकाशित TestKosh Legal Pages खोलें।
+  static const String _legalBaseUrl =
+      'https://sukhdev95.github.io/testkosh-legal/';
+
+  Future<void> _openLegalPage(String page) async {
+    final language = LanguageService.of(context);
+    final uri = Uri.parse('$_legalBaseUrl$page');
+
+    try {
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              language.text(
+                hi: 'पेज नहीं खुल पाया। कृपया बाद में प्रयास करें।',
+                en: 'Could not open the page. Please try again later.',
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              language.text(
+                hi: 'पेज खोलने में समस्या आई।',
+                en: 'Unable to open the page.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  // Logout से पहले Confirmation लेना
+  Future<void> logoutStudent() async {
+    // Logout Dialog में चुनी हुई भाषा का उपयोग करें
+    final language = LanguageService.of(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(
+          language.text(hi: 'लॉगआउट', en: 'Logout'),
+        ),
+          content: Text(
+            language.text(
+              hi: 'क्या आप वाकई अपने Account से Logout करना चाहते हैं?',
+              en: 'Are you sure you want to log out of your account?',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: Text(
+                language.text(hi: 'रद्द करें', en: 'Cancel'),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: Text(
+                language.text(hi: 'लॉगआउट', en: 'Logout')),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true || !mounted) return;
+
+    try {
+      // Logout से पहले इस Device का FCM Token mapping हटाएँ।
+      try {
+        await FcmService.instance.removeDeviceToken();
+      } catch (_) {
+        // Token cleanup fail होने पर भी Student Logout कर सके।
+      }
+
+      // Supabase से Student का Session समाप्त करना
+      await supabase.auth.signOut();
+
+      if (!mounted) return;
+
+      // Logout के बाद Login Screen पर भेजना
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AuthScreen(),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              language.text(
+                hi: 'लॉगआउट नहीं हो पाया।',
+                en: 'Could not log out.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tk = context.tk;
+    final navy = tk.primary;
+
+    // वर्तमान में चुनी हुई भाषा प्राप्त करें
+    final language = LanguageService.of(context);
+
+    // वर्तमान Login User की जानकारी
+    final user = supabase.auth.currentUser;
+
+    return Scaffold(
+      backgroundColor: tk.background,
+      appBar: AppBar(
+        backgroundColor: tk.surface,
+        foregroundColor: navy,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          language.text(hi: 'मेरी प्रोफाइल', en: 'My Profile'),
+          style: TextStyle(
+            color: navy,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ),
+      body: FutureBuilder<Map<String, dynamic>?>(
+      future: profileFuture,
+
+      builder: (context, snapshot) {
+        // Database से जानकारी आने तक Loading दिखाएँ
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        // Database से जानकारी लाने में समस्या
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  language.text(
+                    hi: 'प्रोफाइल लोड नहीं हो पाई।',
+                    en: 'Could not load profile.',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      profileFuture = loadProfile();
+                    });
+                  },
+                  child: Text(language.text(hi: 'दोबारा प्रयास करें', en: 'Retry')),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Database की जानकारी प्राप्त करना
+        final profile = snapshot.data;
+
+        // Database में नाम न मिलने पर चुनी हुई भाषा में Student दिखाएँ
+        final name = profile?['full_name'] ??
+            user?.userMetadata?['full_name'] ??
+            language.text(hi: 'विद्यार्थी', en: 'Student');
+
+        // Database में Mobile Number न मिलने पर यह Message दिखाएँ
+        final mobile = profile?['mobile_number'] ??
+            user?.userMetadata?['mobile_number'] ??
+            language.text(hi: 'उपलब्ध नहीं', en: 'Not available');
+
+        // Login User का Email प्राप्त करें
+        final email = user?.email ??
+            language.text(hi: 'उपलब्ध नहीं', en: 'Not available');
+
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Compact Profile Header: कम ऊँचाई में Avatar और Student Details
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [tk.primary, tk.primary],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: navy.withValues(alpha: 0.12),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      height: 68,
+                      width: 68,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.person_rounded,
+                        color: tk.onPrimary,
+                        size: 40,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name.toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tk.onPrimary,
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tk.onPrimary.withValues(alpha: 0.8),
+                              fontSize: 12,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              language.text(
+                                hi: 'विद्यार्थी अकाउंट',
+                                en: 'Student Account',
+                              ),
+                              style: TextStyle(
+                                color: tk.onPrimary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              _profileSectionTitle(
+                language.text(hi: 'व्यक्तिगत जानकारी', en: 'Personal Information'),
+                Icons.badge_outlined,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: tk.border),
+                ),
+                child: Column(
+                  children: [
+                    profileItem(
+                      Icons.person_outline_rounded,
+                      language.text(hi: 'पूरा नाम', en: 'Full Name'),
+                      name.toString(),
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    profileItem(
+                      Icons.phone_outlined,
+                      language.text(hi: 'मोबाइल नंबर', en: 'Mobile Number'),
+                      mobile.toString(),
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    profileItem(
+                      Icons.email_outlined,
+                      language.text(hi: 'ईमेल पता', en: 'Email Address'),
+                      email,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              _profileSectionTitle(
+                language.text(hi: 'ऐप सेटिंग्स', en: 'App Settings'),
+                Icons.settings_outlined,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tk.border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      height: 42,
+                      width: 42,
+                      decoration: BoxDecoration(
+                        color: tk.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.language_rounded, color: navy, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        language.text(hi: 'ऐप की भाषा', en: 'App Language'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const LanguageSelector(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              Container(
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tk.border),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          height: 42,
+                          width: 42,
+                          decoration: BoxDecoration(
+                            color: tk.primarySoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(Icons.brightness_6_rounded, color: navy, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            language.text(hi: 'ऐप की थीम', en: 'App Theme'),
+                            style: TextStyle(
+                              color: tk.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const ThemeSelector(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              _profileSectionTitle(
+                language.text(hi: 'कानूनी जानकारी और सहायता', en: 'Legal & Support'),
+                Icons.gavel_rounded,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tk.border),
+                ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.privacy_tip_outlined, color: navy),
+                      title: Text(
+                        language.text(hi: 'गोपनीयता नीति', en: 'Privacy Policy'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
+                      onTap: () => _openLegalPage('privacy-policy.html'),
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    ListTile(
+                      leading: Icon(Icons.description_outlined, color: navy),
+                      title: Text(
+                        language.text(hi: 'उपयोग की शर्तें', en: 'Terms of Use'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
+                      onTap: () => _openLegalPage('terms.html'),
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    ListTile(
+                      leading: Icon(Icons.delete_forever_outlined, color: tk.error),
+                      title: Text(
+                        language.text(hi: 'खाता हटाएँ', en: 'Delete Account'),
+                        style: TextStyle(
+                          color: tk.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        language.text(
+                          hi: 'खाता और उससे जुड़ा डेटा हटाने का अनुरोध',
+                          en: 'Request deletion of your account and linked data',
+                        ),
+                        style: TextStyle(color: tk.textMuted, fontSize: 11),
+                      ),
+                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
+                      onTap: () => _openLegalPage('delete-account.html'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              Container(
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tk.errorSoft),
+                ),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                  leading: Container(
+                    height: 40,
+                    width: 40,
+                    decoration: BoxDecoration(
+                      color: tk.errorSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.logout_rounded, color: tk.error),
+                  ),
+                  title: Text(
+                    language.text(hi: 'लॉगआउट', en: 'Logout'),
+                    style: TextStyle(
+                      color: tk.error,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  subtitle: Text(
+                    language.text(
+                      hi: 'इस डिवाइस से अपना अकाउंट साइन आउट करें',
+                      en: 'Sign out of your account on this device',
+                    ),
+                    style: TextStyle(
+                      color: tk.textMuted,
+                      fontSize: 11,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
+                  onTap: logoutStudent,
+                ),
+              ),
+              const SizedBox(height: 22),
+              Center(
+                child: Text(
+                  language.text(
+                    hi: 'TestKosh • आपकी तैयारी, आपकी सफलता',
+                    en: 'TestKosh • Your Preparation, Your Success',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: tk.textMuted,
+                    fontSize: 11,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      ),
+    );
+  }
+
+  // Profile के Section Heading और Icon के लिए Reusable Widget
+  Widget _profileSectionTitle(String title, IconData icon) {
+    final tk = context.tk;
+    return Row(
+      children: [
+        Icon(icon, color: tk.primary, size: 20),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            color: tk.primary,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Profile की जानकारी दिखाने के लिए Reusable Widget
+  Widget profileItem(IconData icon, String title, String value) {
+    final tk = context.tk;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      child: Row(
+        children: [
+          Container(
+            height: 40,
+            width: 40,
+            decoration: BoxDecoration(
+              color: tk.primarySoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: tk.primary, size: 21),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: tk.textMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tk.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,418 @@
+/* TestKosh Admin — Browser zoom, narrow viewport aur overflow safeguards */
+
+/* Browser zoom par viewport CSS width kam hoti hai; layout ko wrap aur shrink karne dein. */
+.admin-layout,
+.admin-layout > .dashboard-main,
+.admin-layout .dashboard-main > * {
+  min-width: 0;
+}
+
+.admin-layout .dashboard-main > section,
+.admin-layout .dashboard-main > div {
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main .stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 14px;
+}
+
+.admin-layout .dashboard-main .dashboard-lower-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+
+.admin-layout .dashboard-main .dashboard-quick-actions {
+  align-items: stretch;
+}
+
+.admin-layout .dashboard-main .dashboard-quick-actions button {
+  min-width: min(100%, 230px);
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main .dashboard-hero {
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.admin-layout .dashboard-main .dashboard-hero-copy {
+  min-width: min(100%, 260px);
+  flex: 1 1 300px;
+}
+
+.admin-layout .dashboard-main .dashboard-hero-mark {
+  flex: 0 0 auto;
+}
+
+.admin-layout .dashboard-main .dashboard-section-heading,
+.admin-layout .dashboard-main .activity-header,
+.admin-layout .dashboard-main .dashboard-panel-heading {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-layout .dashboard-main .activity-table-wrapper,
+.admin-layout .dashboard-main .exam-table-scroll,
+.admin-layout .dashboard-main .notification-table-wrapper,
+.admin-layout .dashboard-main .q-table-wrap,
+.admin-layout .dashboard-main .q-advanced-table-wrap {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-layout .dashboard-main img,
+.admin-layout .dashboard-main svg {
+  max-width: 100%;
+}
+
+@media (max-width: 1050px) {
+  .admin-layout .dashboard-main {
+    padding-inline: 20px;
+  }
+
+  .admin-layout .dashboard-main .dashboard-hero-mark {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-layout .dashboard-main {
+    padding: 16px 12px;
+  }
+
+  .admin-layout .dashboard-main .stats-grid,
+  .admin-layout .dashboard-main .dashboard-lower-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-layout .dashboard-main .exams-heading,
+  .admin-layout .dashboard-main .subjects-heading,
+  .admin-layout .dashboard-main .page-heading,
+  .admin-layout .dashboard-main .q-page-heading,
+  .admin-layout .dashboard-main .notification-heading {
+    align-items: flex-start;
+  }
+
+  .admin-layout .dashboard-main .exam-toolbar,
+  .admin-layout .dashboard-main .q-advanced-toolbar,
+  .admin-layout .dashboard-main .notification-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .admin-layout .dashboard-main .exam-search,
+  .admin-layout .dashboard-main .q-advanced-search,
+  .admin-layout .dashboard-main .students-search {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-layout .dashboard-main .stats-grid,
+  .admin-layout .dashboard-main .dashboard-lower-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-layout .dashboard-main .dashboard-hero {
+    padding: 20px;
+  }
+
+  .admin-layout .dashboard-main .dashboard-hero h1 {
+    font-size: 23px;
+  }
+
+  .admin-layout .dashboard-main .dashboard-quick-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-layout .dashboard-main .dashboard-quick-actions button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .admin-layout .dashboard-main .exam-form,
+  .admin-layout .dashboard-main .notification-form-card,
+  .admin-layout .dashboard-main .notification-table-card,
+  .admin-layout .dashboard-main .q-advanced-panel {
+    padding: 14px;
+  }
+
+  .admin-layout .dashboard-main .exam-form-actions,
+  .admin-layout .dashboard-main .notification-form-actions,
+  .admin-layout .dashboard-main .form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-layout .dashboard-main .exam-form-actions button,
+  .admin-layout .dashboard-main .notification-form-actions button,
+  .admin-layout .dashboard-main .form-actions button {
+    width: 100%;
+  }
+}
+
+/* 150% zoom jaise narrow desktop viewport par bhi content horizontal page scroll na banaye. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .admin-layout > .sidebar {
+    width: 205px;
+    min-width: 205px;
+  }
+
+  .admin-layout .dashboard-main {
+    padding-inline: 16px;
+  }
+}
+
+
+
+/* Additional page-level responsive rules for 67%, 100% and 150% browser zoom. */
+.admin-layout .dashboard-main :is(
+  .tests-management-page,
+  .management-page,
+  .students-page,
+  .analytics-page,
+  .notifications-page,
+  .q-advanced-panel
+) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-stats-grid,
+  .students-summary-grid,
+  .analytics-card-grid,
+  .notification-stats
+) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-layout .dashboard-main :is(
+  .subject-topic-grid,
+  .step23-content-grid
+) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-panel-heading,
+  .students-directory-heading,
+  .students-details-heading,
+  .notification-form-heading,
+  .step24-history-heading,
+  .analytics-heading,
+  .q-review-queue-meta
+) {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-hero,
+  .students-hero,
+  .step24-hero
+) {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.admin-layout .dashboard-main :is(
+  .step23-hero-copy,
+  .students-hero-content,
+  .step24-hero-copy
+) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.admin-layout .dashboard-main :is(
+  .notification-form-grid,
+  .students-profile-grid
+) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-layout .dashboard-main .notification-full-width {
+  grid-column: 1 / -1;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-toolbar,
+  .students-toolbar,
+  .step24-toolbar,
+  .step24-hero-actions,
+  .notification-form-actions,
+  .form-actions,
+  .management-item-actions
+) {
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-search,
+  .students-search,
+  .step24-search
+) {
+  flex: 1 1 240px;
+  width: auto;
+}
+
+.admin-layout .dashboard-main :is(
+  .q-advanced-table-wrap,
+  .q-table-wrap,
+  .students-table-scroll,
+  .notification-table-wrapper
+) {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 900px) {
+  .admin-layout .dashboard-main :is(
+    .step23-stats-grid,
+    .students-summary-grid,
+    .analytics-card-grid,
+    .notification-stats
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-layout .dashboard-main :is(
+    .notification-form-grid,
+    .students-profile-grid
+  ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-layout .dashboard-main :is(
+    .subject-topic-grid,
+    .step23-content-grid
+  ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-layout .dashboard-main :is(
+    .q-advanced-toolbar,
+    .students-toolbar,
+    .step24-toolbar,
+    .step24-hero-actions,
+    .notification-form-actions,
+    .form-actions,
+    .management-item-actions
+  ) {
+    align-items: stretch;
+  }
+
+  .admin-layout .dashboard-main :is(
+    .q-advanced-search,
+    .students-search,
+    .step24-search
+  ) {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .admin-layout .dashboard-main :is(
+    .notification-form-actions,
+    .form-actions
+  ) button {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-layout .dashboard-main :is(
+    .step23-stats-grid,
+    .students-summary-grid,
+    .analytics-card-grid,
+    .notification-stats
+  ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-layout .dashboard-main :is(
+    .step23-panel,
+    .management-card,
+    .management-form,
+    .students-directory-panel,
+    .students-details-panel,
+    .analytics-filter-panel,
+    .analytics-data-panel,
+    .notification-form-card,
+    .notification-table-card,
+    .q-advanced-panel,
+    .q-import-card
+  ) {
+    padding: 14px;
+  }
+}
+
+
+/* Test Builder ko browser zoom par available workspace ki poori width dein.
+   Fixed max-width हटाने से 75% पर खाली दायाँ हिस्सा नहीं रहेगा और
+   150% पर panel viewport से बाहर नहीं कटेगा। */
+.admin-layout .dashboard-main > .tests-management-page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-layout .dashboard-main .tests-management-page > section {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-layout .dashboard-main .tests-management-page .q-advanced-panel,
+.admin-layout .dashboard-main .tests-management-page .q-import-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-layout .dashboard-main .tests-management-page .q-advanced-stats,
+.admin-layout .dashboard-main .tests-management-page .q-quality-dashboard {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1100px) {
+  .admin-layout .dashboard-main .tests-management-page .q-advanced-stats,
+  .admin-layout .dashboard-main .tests-management-page .q-quality-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-layout .dashboard-main .tests-management-page {
+    padding: 14px !important;
+  }
+
+  .admin-layout .dashboard-main .tests-management-page .q-advanced-stats,
+  .admin-layout .dashboard-main .tests-management-page .q-quality-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
