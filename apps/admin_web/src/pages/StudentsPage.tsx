@@ -11,6 +11,9 @@ import {
   Phone,
   CalendarDays,
   Activity,
+  FileSpreadsheet,
+  ShieldBan,
+  ShieldCheck,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -60,6 +63,8 @@ export default function StudentsPage() {
   const [attempts, setAttempts] = useState<TestAttempt[]>([])
   const [attemptLoading, setAttemptLoading] = useState(false)
   const [attemptError, setAttemptError] = useState('')
+  const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
+  const [statusNotice, setStatusNotice] = useState('')
 
   // Supabase के मौजूदा Admin RPC से Registered Students प्राप्त करें
   async function loadStudents() {
@@ -224,6 +229,104 @@ export default function StudentsPage() {
     setAttemptError('')
   }
 
+  function exportStudentsCSV() {
+    if (filteredStudents.length === 0) {
+      setStatusNotice('Export करने के लिए कोई Student रिकॉर्ड नहीं मिला।')
+      return
+    }
+
+    const headers = [
+      'Full Name',
+      'Email',
+      'Mobile Number',
+      'Student ID',
+      'Registered On',
+      'Total Attempts',
+      'Activity',
+      'Account Status',
+    ]
+
+    const escapeCSV = (value: string | number) => {
+      const text = String(value ?? '')
+      return `"${text.replace(/"/g, '""')}"`
+    }
+
+    const rows = filteredStudents.map((student) => [
+      student.full_name || 'Name Not Available',
+      student.email || '',
+      student.mobile_number || '',
+      student.student_id,
+      formatDate(student.registered_at),
+      Number(student.total_attempts ?? 0),
+      Number(student.total_attempts ?? 0) > 0 ? 'Active' : 'Not Started',
+      student.account_status === 'blocked' ? 'Blocked' : 'Active',
+    ])
+
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map((row) => row.map(escapeCSV).join(',')),
+    ].join('\r\n')
+
+    const blob = new Blob(['\uFEFF' + csvContent], {
+      type: 'text/csv;charset=utf-8;',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `TestKosh_Students_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    setStatusNotice(`${filteredStudents.length} students CSV में export हो गए।`)
+  }
+
+  async function toggleAccountStatus(student: Student) {
+    const nextStatus: 'active' | 'blocked' =
+      student.account_status === 'blocked' ? 'active' : 'blocked'
+    setStatusUpdatingId(student.student_id)
+    setError('')
+    setStatusNotice('')
+
+    try {
+      const { error: upsertError } = await supabase
+        .from('student_account_status')
+        .upsert(
+          { user_id: student.student_id, status: nextStatus },
+          { onConflict: 'user_id' },
+        )
+
+      if (upsertError) throw upsertError
+
+      setStudents((prev) =>
+        prev.map((item) =>
+          item.student_id === student.student_id
+            ? { ...item, account_status: nextStatus }
+            : item,
+        ),
+      )
+      setSelectedStudent((prev) =>
+        prev && prev.student_id === student.student_id
+          ? { ...prev, account_status: nextStatus }
+          : prev,
+      )
+      setStatusNotice(
+        nextStatus === 'blocked'
+          ? `${student.full_name || student.email} का अकाउंट Blocked कर दिया गया है।`
+          : `${student.full_name || student.email} का अकाउंट पुनः Active कर दिया गया है।`,
+      )
+    } catch (updateError) {
+      console.error('Update Student Status Error:', updateError)
+      setError(
+        updateError instanceof Error
+          ? updateError.message
+          : 'Account status अपडेट नहीं हो सका।',
+      )
+    } finally {
+      setStatusUpdatingId(null)
+    }
+  }
+
   return (
     <div className="students-page">
       {/* Navy Hero Header */}
@@ -237,19 +340,64 @@ export default function StudentsPage() {
             <span><Activity size={15} /> {summary.active.toLocaleString('en-IN')} Active Learners</span>
           </div>
         </div>
-        <button
-          className="students-refresh-button"
-          type="button"
-          onClick={loadStudents}
-          disabled={loading}
-        >
-          <RefreshCw size={17} className={loading ? 'students-spin' : ''} />
-          {loading ? 'Refreshing...' : 'Refresh Students'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', zIndex: 1 }}>
+          <button
+            className="students-refresh-button"
+            type="button"
+            onClick={exportStudentsCSV}
+            disabled={loading || filteredStudents.length === 0}
+          >
+            <FileSpreadsheet size={17} />
+            Export CSV ({filteredStudents.length})
+          </button>
+          <button
+            className="students-refresh-button"
+            type="button"
+            onClick={loadStudents}
+            disabled={loading}
+          >
+            <RefreshCw size={17} className={loading ? 'students-spin' : ''} />
+            {loading ? 'Refreshing...' : 'Refresh Students'}
+          </button>
+        </div>
         <div className="students-hero-decoration" aria-hidden="true">
           <GraduationCap size={104} />
         </div>
       </section>
+
+      {statusNotice && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '11px 15px',
+            borderRadius: 12,
+            background: 'var(--tk-success-bg)',
+            color: 'var(--tk-success-text)',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice('')}
+            aria-label="Dismiss notice"
+            style={{
+              background: 'transparent',
+              border: 0,
+              color: 'inherit',
+              cursor: 'pointer',
+              display: 'inline-flex',
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Live Summary Cards */}
       <section className="students-summary-grid" aria-label="Student summary">
@@ -537,9 +685,43 @@ export default function StudentsPage() {
               <h2>{selectedStudent.full_name || 'Name Not Available'}</h2>
               <p>इस Student की registration details और test history</p>
             </div>
-            <button className="students-close-button" type="button" onClick={closeStudentDetails}>
-              <X size={17} /> Close Details
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="students-close-button"
+                disabled={statusUpdatingId === selectedStudent.student_id}
+                onClick={() => void toggleAccountStatus(selectedStudent)}
+                style={{
+                  background:
+                    selectedStudent.account_status === 'blocked'
+                      ? 'var(--tk-success-bg)'
+                      : 'var(--tk-danger-bg)',
+                  color:
+                    selectedStudent.account_status === 'blocked'
+                      ? 'var(--tk-success-text)'
+                      : 'var(--tk-danger-text)',
+                }}
+              >
+                {selectedStudent.account_status === 'blocked' ? (
+                  <>
+                    <ShieldCheck size={16} />
+                    {statusUpdatingId === selectedStudent.student_id
+                      ? 'Updating...'
+                      : 'Unblock Account'}
+                  </>
+                ) : (
+                  <>
+                    <ShieldBan size={16} />
+                    {statusUpdatingId === selectedStudent.student_id
+                      ? 'Updating...'
+                      : 'Block Account'}
+                  </>
+                )}
+              </button>
+              <button className="students-close-button" type="button" onClick={closeStudentDetails}>
+                <X size={17} /> Close Details
+              </button>
+            </div>
           </div>
 
           <div className="students-profile-grid">

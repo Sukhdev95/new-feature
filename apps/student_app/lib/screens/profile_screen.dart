@@ -53,6 +53,186 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return response;
   }
 
+  Future<void> _refreshProfile() async {
+    final next = loadProfile();
+    setState(() {
+      profileFuture = next;
+    });
+    await next;
+  }
+
+  Future<void> _openEditProfileDialog(Map<String, dynamic>? profile) async {
+    final language = LanguageService.of(context);
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+
+    final nameController = TextEditingController(
+      text: (profile?['full_name'] ?? user.userMetadata?['full_name'] ?? '')
+          .toString(),
+    );
+    final mobileController = TextEditingController(
+      text: (profile?['mobile_number'] ??
+              user.userMetadata?['mobile_number'] ??
+              '')
+          .toString(),
+    );
+
+    bool isSaving = false;
+    String? errorText;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                language.text(hi: 'प्रोफाइल संपादित करें', en: 'Edit Profile'),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        labelText: language.text(hi: 'पूरा नाम', en: 'Full Name'),
+                        prefixIcon: const Icon(Icons.person_outline_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: mobileController,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: language.text(
+                          hi: 'मोबाइल नंबर',
+                          en: 'Mobile Number',
+                        ),
+                        prefixIcon: const Icon(Icons.phone_outlined),
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorText!,
+                        style: TextStyle(
+                          color: this.context.tk.error,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isSaving ? null : () => Navigator.pop(dialogContext, false),
+                  child: Text(language.text(hi: 'रद्द करें', en: 'Cancel')),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final trimmedName = nameController.text.trim();
+                          final trimmedMobile = mobileController.text.trim();
+                          final digitsOnly =
+                              trimmedMobile.replaceAll(RegExp(r'\D'), '');
+
+                          if (trimmedName.length < 2) {
+                            setDialogState(() {
+                              errorText = language.text(
+                                hi: 'कृपया सही पूरा नाम दर्ज करें।',
+                                en: 'Please enter a valid full name.',
+                              );
+                            });
+                            return;
+                          }
+                          if (trimmedMobile.isNotEmpty &&
+                              (digitsOnly.length < 10 ||
+                                  digitsOnly.length > 15)) {
+                            setDialogState(() {
+                              errorText = language.text(
+                                hi: 'कृपया मान्य मोबाइल नंबर दर्ज करें।',
+                                en: 'Please enter a valid mobile number.',
+                              );
+                            });
+                            return;
+                          }
+
+                          setDialogState(() {
+                            isSaving = true;
+                            errorText = null;
+                          });
+
+                          try {
+                            await supabase.from('profiles').upsert({
+                              'id': user.id,
+                              'full_name': trimmedName,
+                              'mobile_number':
+                                  trimmedMobile.isEmpty ? null : trimmedMobile,
+                            });
+                            try {
+                              await supabase.auth.updateUser(
+                                UserAttributes(
+                                  data: {
+                                    'full_name': trimmedName,
+                                    'mobile_number': trimmedMobile,
+                                  },
+                                ),
+                              );
+                            } catch (_) {
+                              // Profile table update succeeded even if auth metadata sync fails.
+                            }
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (_) {
+                            setDialogState(() {
+                              isSaving = false;
+                              errorText = language.text(
+                                hi: 'प्रोफाइल सेव नहीं हो सकी। कृपया पुनः प्रयास करें।',
+                                en: 'Could not save profile. Please try again.',
+                              );
+                            });
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(language.text(hi: 'सेव करें', en: 'Save')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+    mobileController.dispose();
+
+    if (updated == true && mounted) {
+      await _refreshProfile();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            language.text(
+              hi: 'प्रोफाइल सफलतापूर्वक अपडेट हो गई।',
+              en: 'Profile updated successfully.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   // GitHub Pages पर प्रकाशित TestKosh Legal Pages खोलें।
   static const String _legalBaseUrl =
       'https://sukhdev95.github.io/testkosh-legal/';
@@ -260,7 +440,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final email = user?.email ??
             language.text(hi: 'उपलब्ध नहीं', en: 'Not available');
 
-        return SingleChildScrollView(
+        return RefreshIndicator(
+          color: navy,
+          onRefresh: _refreshProfile,
+          child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: Column(
@@ -360,11 +543,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 22),
-              _profileSectionTitle(
-                language.text(hi: 'व्यक्तिगत जानकारी', en: 'Personal Information'),
-                Icons.badge_outlined,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _profileSectionTitle(
+                    language.text(
+                      hi: 'व्यक्तिगत जानकारी',
+                      en: 'Personal Information',
+                    ),
+                    Icons.badge_outlined,
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openEditProfileDialog(profile),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text(
+                      language.text(hi: 'संपादित करें', en: 'Edit'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(
@@ -659,6 +861,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+        ),
         );
       },
       ),

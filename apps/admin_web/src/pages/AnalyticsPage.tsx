@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Target,
   FileSpreadsheet,
+  BarChart3,
 } from 'lucide-react'
 
 // Analytics के लिए Data Structure
@@ -52,6 +53,7 @@ export default function AnalyticsPage() {
   const [endDate, setEndDate] = useState('')
   const [selectedTestId, setSelectedTestId] = useState('all')
   const [studentSearch, setStudentSearch] = useState('')
+  const [notice, setNotice] = useState('')
 
   // Analytics के सभी Data Supabase से प्राप्त करें
   async function loadAnalytics() {
@@ -157,9 +159,10 @@ export default function AnalyticsPage() {
   // Filter किए गए Reports को CSV File में Export करें
   const exportCSV = () => {
     if (filteredAttempts.length === 0) {
-      alert('Export करने के लिए कोई Report उपलब्ध नहीं है।')
+      setNotice('Export करने के लिए कोई Report उपलब्ध नहीं है।')
       return
     }
+    setNotice('')
 
     // CSV में जाने वाले सभी Columns
     const headers = [
@@ -233,6 +236,21 @@ export default function AnalyticsPage() {
     const day = String(date.getDate()).padStart(2, '0')
 
     return `${year}-${month}-${day}`
+  }
+
+  const applyDatePreset = (preset: 'today' | '7d' | '30d' | 'all') => {
+    if (preset === 'all') {
+      setStartDate('')
+      setEndDate('')
+      return
+    }
+    const today = new Date()
+    const endKey = getLocalDateKey(today.toISOString())
+    const start = new Date(today)
+    if (preset === '7d') start.setDate(today.getDate() - 6)
+    if (preset === '30d') start.setDate(today.getDate() - 29)
+    setStartDate(getLocalDateKey(start.toISOString()))
+    setEndDate(endKey)
   }
 
   // Test, Date और Student Search के अनुसार Attempts Filter करें
@@ -318,6 +336,60 @@ export default function AnalyticsPage() {
     0,
   )
 
+  // Test-Wise Performance Breakdown तैयार करें
+  const testSummaryMap = new Map<
+    string,
+    {
+      testId: string
+      title: string
+      attempts: number
+      totalPct: number
+      bestPct: number
+      totalCorrect: number
+      totalWrong: number
+    }
+  >()
+
+  filteredAttempts.forEach((attempt) => {
+    const key = attempt.test_id || 'unknown'
+    const title = attempt.tests?.title ?? 'Unknown Test'
+    const total = Number(attempt.total_marks ?? 0)
+    const obtained = Number(attempt.obtained_marks ?? 0)
+    const pct = total > 0 ? (obtained / total) * 100 : 0
+    const correct = Number(attempt.correct_answers ?? 0)
+    const wrong = Number(attempt.wrong_answers ?? 0)
+
+    const existing = testSummaryMap.get(key)
+    if (existing) {
+      existing.attempts += 1
+      existing.totalPct += pct
+      existing.bestPct = Math.max(existing.bestPct, pct)
+      existing.totalCorrect += correct
+      existing.totalWrong += wrong
+    } else {
+      testSummaryMap.set(key, {
+        testId: key,
+        title,
+        attempts: 1,
+        totalPct: pct,
+        bestPct: pct,
+        totalCorrect: correct,
+        totalWrong: wrong,
+      })
+    }
+  })
+
+  const testBreakdown = Array.from(testSummaryMap.values())
+    .map((item) => {
+      const answered = item.totalCorrect + item.totalWrong
+      return {
+        ...item,
+        avgPct: item.attempts > 0 ? item.totalPct / item.attempts : 0,
+        accuracy: answered > 0 ? (item.totalCorrect / answered) * 100 : 0,
+      }
+    })
+    .sort((a, b) => b.attempts - a.attempts)
+
   const cards = [
     {
       title: 'Total Students',
@@ -374,15 +446,37 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Error Message */}
+      {/* Error & Notice Messages */}
       {error && (
         <div style={styles.error}>
           {error}
         </div>
       )}
+      {notice && (
+        <div
+          style={{
+            background: 'var(--admin-surface-soft)',
+            color: 'var(--admin-text)',
+            border: '1px solid var(--admin-border)',
+            padding: '10px 14px',
+            borderRadius: 8,
+            marginBottom: 16,
+            fontSize: 13,
+          }}
+        >
+          {notice}
+        </div>
+      )}
 
       {/* Date और Test Filters */}
 <section className="analytics-filter-panel" style={styles.filterPanel}>
+  <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--admin-muted)' }}>Quick Range:</span>
+    <button type="button" style={styles.presetButton} onClick={() => applyDatePreset('today')}>Today</button>
+    <button type="button" style={styles.presetButton} onClick={() => applyDatePreset('7d')}>Last 7 Days</button>
+    <button type="button" style={styles.presetButton} onClick={() => applyDatePreset('30d')}>Last 30 Days</button>
+    <button type="button" style={styles.presetButton} onClick={() => applyDatePreset('all')}>All Time</button>
+  </div>
   <div>
     <label style={styles.filterLabel}>Start Date</label>
     <input
@@ -437,6 +531,7 @@ export default function AnalyticsPage() {
       setEndDate('')
       setSelectedTestId('all')
       setStudentSearch('')
+      setNotice('')
     }}
   >
     Reset Filters
@@ -504,6 +599,72 @@ export default function AnalyticsPage() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Test-Wise Performance Breakdown */}
+      <section className="analytics-data-panel" style={styles.panel}>
+        <h3>
+          <BarChart3 size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+          Test-Wise Performance Breakdown
+        </h3>
+
+        {testBreakdown.length === 0 ? (
+          <p style={{ color: 'var(--admin-muted)' }}>
+            चुने हुए फ़िल्टर के लिए कोई Test Performance उपलब्ध नहीं है।
+          </p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={styles.table}>
+              <thead>
+                <tr>
+                  <th style={styles.th}>Test</th>
+                  <th style={styles.th}>Attempts</th>
+                  <th style={styles.th}>Average Score</th>
+                  <th style={styles.th}>Best Score</th>
+                  <th style={styles.th}>Avg Accuracy</th>
+                </tr>
+              </thead>
+              <tbody>
+                {testBreakdown.slice(0, 15).map((item) => {
+                  const clampedAvg = Math.max(0, Math.min(100, item.avgPct))
+                  return (
+                    <tr key={item.testId}>
+                      <td style={styles.td}><strong>{item.title}</strong></td>
+                      <td style={styles.td}>{item.attempts}</td>
+                      <td style={styles.td}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 140 }}>
+                          <div
+                            style={{
+                              flex: 1,
+                              height: 8,
+                              borderRadius: 99,
+                              background: 'var(--admin-border)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${clampedAvg}%`,
+                                height: '100%',
+                                background: 'var(--tk-primary)',
+                                borderRadius: 99,
+                              }}
+                            />
+                          </div>
+                          <span style={{ fontWeight: 700, minWidth: 46 }}>
+                            {item.avgPct.toFixed(1)}%
+                          </span>
+                        </div>
+                      </td>
+                      <td style={styles.td}>{item.bestPct.toFixed(1)}%</td>
+                      <td style={styles.td}>{item.accuracy.toFixed(1)}%</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -612,6 +773,16 @@ resetButton: {
   color: 'var(--tk-text)',
   border: 'none',
   borderRadius: 7,
+  cursor: 'pointer',
+},
+presetButton: {
+  padding: '6px 12px',
+  background: 'var(--admin-surface-soft)',
+  color: 'var(--admin-text)',
+  border: '1px solid var(--admin-border)',
+  borderRadius: 999,
+  fontSize: 12,
+  fontWeight: 700,
   cursor: 'pointer',
 },
   refreshButton: {

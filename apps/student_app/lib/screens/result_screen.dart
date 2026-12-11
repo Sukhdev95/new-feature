@@ -1,6 +1,9 @@
-import 'answer_review_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'answer_review_screen.dart';
+import 'performance_analytics_screen.dart';
+import 'revision_screen.dart';
 import 'testkosh_theme.dart';
 
 // Test Result Screen – परिणाम और प्रदर्शन का सारांश
@@ -84,6 +87,67 @@ class _ResultScreenState extends State<ResultScreen> {
     final minutes = seconds ~/ 60;
     final remaining = seconds % 60;
     return '${minutes}m ${remaining}s';
+  }
+
+  Map<String, dynamic> _performanceVerdict(double scorePercentage) {
+    if (scorePercentage >= 80) {
+      return {
+        'label': 'Excellent / उत्कृष्ट प्रदर्शन',
+        'color': context.tk.success,
+        'icon': Icons.workspace_premium_rounded,
+      };
+    }
+    if (scorePercentage >= 60) {
+      return {
+        'label': 'Good Job / अच्छा प्रदर्शन',
+        'color': context.tk.primary,
+        'icon': Icons.thumb_up_alt_rounded,
+      };
+    }
+    if (scorePercentage >= 40) {
+      return {
+        'label': 'Keep Improving / और बेहतर करें',
+        'color': context.tk.warning,
+        'icon': Icons.trending_up_rounded,
+      };
+    }
+    return {
+      'label': 'Needs Practice / और अभ्यास करें',
+      'color': context.tk.error,
+      'icon': Icons.auto_fix_high_rounded,
+    };
+  }
+
+  Future<void> _copyScoreSummary({
+    required double obtainedMarks,
+    required double totalMarks,
+    required double scorePercentage,
+    required double accuracy,
+    required int correct,
+    required int wrong,
+    required int unanswered,
+    required int timeTaken,
+  }) async {
+    final summaryText = [
+      'TestKosh Result Scorecard',
+      'Test: ${widget.testTitle}',
+      'Score: ${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)} (${scorePercentage.toStringAsFixed(1)}%)',
+      'Accuracy: ${accuracy.toStringAsFixed(1)}%',
+      'Correct: $correct | Wrong: $wrong | Skipped: $unanswered',
+      'Time Taken: ${formatTime(timeTaken)}',
+    ].join('\n');
+
+    await Clipboard.setData(ClipboardData(text: summaryText));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Result summary copied! / परिणाम सारांश कॉपी हो गया।',
+          ),
+        ),
+      );
   }
 
   // छोटे Statistics Card – एक Row में दो Cards
@@ -356,76 +420,135 @@ class _ResultScreenState extends State<ResultScreen> {
                 const SizedBox(height: 16),
 
                 // Main Score Card
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: context.tk.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: this.context.tk.border),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        'आपका स्कोर / Your Score',
-                        style: TextStyle(
-                          color: this.context.tk.textSecondary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        '${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: navy,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${scorePercentage.toStringAsFixed(1)}% Score',
-                        style: TextStyle(
-                          color: orange,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ClipRRect(
+                Builder(
+                  builder: (cardContext) {
+                    final verdict = _performanceVerdict(scorePercentage);
+                    final verdictColor = verdict['color'] as Color;
+                    return Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: cardContext.tk.surface,
                         borderRadius: BorderRadius.circular(20),
-                        child: LinearProgressIndicator(
-                          value: scoreProgress,
-                          minHeight: 9,
-                          backgroundColor: this.context.tk.border,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(orange),
-                        ),
+                        border: Border.all(color: this.context.tk.border),
                       ),
-                      const SizedBox(height: 13),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      child: Column(
                         children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: verdictColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      verdict['icon'] as IconData,
+                                      size: 15,
+                                      color: verdictColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      verdict['label'] as String,
+                                      style: TextStyle(
+                                        color: verdictColor,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Copy Result Summary',
+                                onPressed: () => _copyScoreSummary(
+                                  obtainedMarks: obtainedMarks,
+                                  totalMarks: totalMarks,
+                                  scorePercentage: scorePercentage,
+                                  accuracy: accuracy,
+                                  correct: correct,
+                                  wrong: wrong,
+                                  unanswered: unanswered,
+                                  timeTaken: timeTaken,
+                                ),
+                                icon: Icon(
+                                  Icons.share_rounded,
+                                  size: 20,
+                                  color: navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
                           Text(
-                            'Accuracy / शुद्धता',
+                            'आपका स्कोर / Your Score',
                             style: TextStyle(
                               color: this.context.tk.textSecondary,
-                              fontSize: 13,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                          const SizedBox(height: 8),
                           Text(
-                            '${accuracy.toStringAsFixed(1)}%',
+                            '${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)}',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               color: navy,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
                             ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${scorePercentage.toStringAsFixed(1)}% Score',
+                            style: TextStyle(
+                              color: orange,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: LinearProgressIndicator(
+                              value: scoreProgress,
+                              minHeight: 9,
+                              backgroundColor: this.context.tk.border,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(orange),
+                            ),
+                          ),
+                          const SizedBox(height: 13),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Accuracy / शुद्धता',
+                                style: TextStyle(
+                                  color: this.context.tk.textSecondary,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                '${accuracy.toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                  color: navy,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 20),
@@ -438,7 +561,36 @@ class _ResultScreenState extends State<ResultScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 7),
+                const SizedBox(height: 9),
+
+                if (totalQuestions > 0) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      height: 11,
+                      child: Row(
+                        children: [
+                          if (correct > 0)
+                            Expanded(
+                              flex: correct,
+                              child: Container(color: this.context.tk.success),
+                            ),
+                          if (wrong > 0)
+                            Expanded(
+                              flex: wrong,
+                              child: Container(color: this.context.tk.error),
+                            ),
+                          if (unanswered > 0)
+                            Expanded(
+                              flex: unanswered,
+                              child: Container(color: this.context.tk.warning),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
 
                 // Answer Statistics
                 Row(
@@ -492,6 +644,12 @@ class _ResultScreenState extends State<ResultScreen> {
                       resultRow('Total Questions / कुल प्रश्न', '$totalQuestions'),
                       resultRow('Time Taken / लगा समय', formatTime(timeTaken)),
                       resultRow(
+                        'Avg Time / Question',
+                        totalQuestions > 0
+                            ? '${(timeTaken / totalQuestions).toStringAsFixed(1)}s'
+                            : '—',
+                      ),
+                      resultRow(
                         'Submission Status / स्थिति',
                         result['status'].toString(),
                         last: true,
@@ -530,6 +688,69 @@ class _ResultScreenState extends State<ResultScreen> {
                       ),
                     ),
                   ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // Quick Revision & Analytics shortcuts
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RevisionScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                        label: const Text(
+                          'Revise / रिवीजन',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: orange,
+                          side: BorderSide(
+                            color: orange.withValues(alpha: 0.5),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PerformanceAnalyticsScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.insights_rounded, size: 18),
+                        label: const Text(
+                          'Analytics / ग्राफ',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: navy,
+                          side: BorderSide(
+                            color: this.context.tk.border,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 11),

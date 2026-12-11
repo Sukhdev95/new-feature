@@ -37,6 +37,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
   // Test Q&A की भाषा App Language से स्वतंत्र रहेगी; शुरुआत हमेशा Hindi से होगी।
   bool _isQuestionHindi = true;
+  double _questionFontScale = 1.0;
+  String _paletteFilter = 'all';
+  static const List<double> _fontScales = [0.9, 1.0, 1.15, 1.3];
   OverlayEntry? _questionLanguageHintEntry;
   final LayerLink _questionLanguageIconLink = LayerLink();
 
@@ -103,11 +106,46 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
     // नया Attempt शुरू करें
     initializeTestAttempt();
+    _loadFontScale();
 
     // स्क्रीन खुलते ही Translate आइकन के ठीक नीचे Info Bubble दिखाएँ।
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showQuestionLanguageHint();
     });
+  }
+
+  Future<void> _loadFontScale() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getDouble('testkosh_question_font_scale');
+      if (saved != null && _fontScales.contains(saved) && mounted) {
+        setState(() => _questionFontScale = saved);
+      }
+    } catch (_) {
+      // Default font scale (1.0) remains active if SharedPreferences fails.
+    }
+  }
+
+  Future<void> _cycleFontScale() async {
+    final currentPos = _fontScales.indexOf(_questionFontScale);
+    final nextScale = _fontScales[(currentPos + 1) % _fontScales.length];
+    setState(() => _questionFontScale = nextScale);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('testkosh_question_font_scale', nextScale);
+    } catch (_) {}
+
+    if (!mounted) return;
+    final pct = (nextScale * 100).round();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1100),
+          content: Text('Text Size: $pct%'),
+        ),
+      );
   }
 
   // हर बार Test खोलने पर नया Attempt शुरू करें
@@ -945,30 +983,278 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       );
     }
 
+    final isSyncing = _dirtyQuestionIds.isNotEmpty;
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: context.tk.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: context.tk.border),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        spacing: 12,
-        runSpacing: 8,
+      child: Row(
         children: [
-          statusItem('Answered', answeredCount, context.tk.success, Icons.check_circle),
-          statusItem('Unanswered', unansweredCount, context.tk.textSecondary, Icons.circle_outlined),
-          statusItem('Review', reviewCount, context.tk.warning, Icons.bookmark),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                statusItem('Answered', answeredCount, context.tk.success, Icons.check_circle),
+                statusItem('Unanswered', unansweredCount, context.tk.textSecondary, Icons.circle_outlined),
+                statusItem('Review', reviewCount, context.tk.warning, Icons.bookmark),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isSyncing ? Icons.sync_rounded : Icons.cloud_done_outlined,
+                      size: 14,
+                      color: isSyncing ? context.tk.accent : context.tk.success,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isSyncing ? 'Saving...' : 'Saved',
+                      style: TextStyle(
+                        color: isSyncing ? context.tk.accent : context.tk.textSecondary,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => _openFullQuestionGrid(questions),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: context.tk.primarySoft,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.apps_rounded, size: 15, color: context.tk.primary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Grid',
+                    style: TextStyle(
+                      color: context.tk.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
+  // CBT Exam Style Full Question Grid Bottom Sheet
+  void _openFullQuestionGrid(List<Map<String, dynamic>> questions) {
+    String sheetFilter = _paletteFilter;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.tk.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final filteredIndexes = <int>[];
+            for (int i = 0; i < questions.length; i++) {
+              final qId = questions[i]['id'] as String;
+              final answered = selectedAnswers.containsKey(qId);
+              final review = markedForReview.contains(qId);
+              if (sheetFilter == 'unanswered' && answered) continue;
+              if (sheetFilter == 'review' && !review) continue;
+              filteredIndexes.add(i);
+            }
+
+            Widget filterPill(String value, String label) {
+              final active = sheetFilter == value;
+              return ChoiceChip(
+                selected: active,
+                label: Text(label),
+                selectedColor: context.tk.primarySoft,
+                backgroundColor: context.tk.background,
+                labelStyle: TextStyle(
+                  color: active ? context.tk.primary : context.tk.textSecondary,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                ),
+                onSelected: (_) => setSheetState(() => sheetFilter = value),
+              );
+            }
+
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.72,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.grid_view_rounded, color: context.tk.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Question Navigator (${selectedAnswers.length}/${questions.length})',
+                              style: TextStyle(
+                                color: context.tk.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          filterPill('all', 'All (${questions.length})'),
+                          filterPill('unanswered', 'Unanswered (${questions.length - selectedAnswers.length})'),
+                          filterPill('review', 'Review (${markedForReview.length})'),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          _buildLegendItem(context.tk.success, 'Answered'),
+                          _buildLegendItem(context.tk.warning, 'Review'),
+                          _buildLegendItem(context.tk.primary, 'Current'),
+                          _buildLegendItem(context.tk.surface, 'Not Answered', hasBorder: true),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (filteredIndexes.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 28),
+                          child: Text(
+                            'No questions in this filter.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: context.tk.textSecondary),
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: GridView.builder(
+                            shrinkWrap: true,
+                            itemCount: filteredIndexes.length,
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 6,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                            ),
+                            itemBuilder: (_, idx) {
+                              final qIndex = filteredIndexes[idx];
+                              final qId = questions[qIndex]['id'] as String;
+                              final isAnswered = selectedAnswers.containsKey(qId);
+                              final isCurrent = currentIndex == qIndex;
+                              final isReview = markedForReview.contains(qId);
+                              final bg = isCurrent
+                                  ? context.tk.primary
+                                  : isReview
+                                      ? context.tk.warning
+                                      : isAnswered
+                                          ? context.tk.success
+                                          : context.tk.background;
+
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () {
+                                  Navigator.pop(sheetContext);
+                                  goToQuestion(qIndex);
+                                },
+                                child: Container(
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: bg,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isCurrent ? context.tk.primary : context.tk.border,
+                                      width: isCurrent ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${qIndex + 1}',
+                                    style: TextStyle(
+                                      color: isCurrent || isReview || isAnswered
+                                          ? Colors.white
+                                          : context.tk.textSecondary,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   // Question Palette को खोलने-बंद करने योग्य रखें ताकि Question के लिए जगह रहे।
   Widget buildQuestionPalette(List<Map<String, dynamic>> questions) {
+    final visibleIndexes = <int>[];
+    for (int i = 0; i < questions.length; i++) {
+      final qId = questions[i]['id'] as String;
+      final answered = selectedAnswers.containsKey(qId);
+      final review = markedForReview.contains(qId);
+      if (_paletteFilter == 'unanswered' && answered) continue;
+      if (_paletteFilter == 'review' && !review) continue;
+      visibleIndexes.add(i);
+    }
+
+    Widget paletteTab(String value, String label) {
+      final selected = _paletteFilter == value;
+      return ChoiceChip(
+        selected: selected,
+        label: Text(label),
+        visualDensity: VisualDensity.compact,
+        selectedColor: context.tk.primarySoft,
+        backgroundColor: context.tk.background,
+        labelStyle: TextStyle(
+          color: selected ? context.tk.primary : context.tk.textSecondary,
+          fontSize: 11,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+        onSelected: (_) => setState(() => _paletteFilter = value),
+      );
+    }
+
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       elevation: 0,
@@ -988,6 +1274,16 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           style: TextStyle(fontSize: 10, color: context.tk.textSecondary)),
         children: [
           Wrap(
+            spacing: 7,
+            runSpacing: 6,
+            children: [
+              paletteTab('all', 'All'),
+              paletteTab('unanswered', 'Unanswered'),
+              paletteTab('review', 'Review'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
             spacing: 12,
             runSpacing: 8,
             children: [
@@ -998,47 +1294,53 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
             ],
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 9,
-            runSpacing: 9,
-            children: List.generate(questions.length, (index) {
-              final questionId = questions[index]['id'] as String;
-              final isAnswered = selectedAnswers.containsKey(questionId);
-              final isCurrent = currentIndex == index;
-              final isReview = markedForReview.contains(questionId);
-              final backgroundColor = isCurrent
-                  ? context.tk.primary
-                  : isReview
-                      ? context.tk.warning
-                      : isAnswered
-                          ? context.tk.success
-                          : context.tk.background;
+          if (visibleIndexes.isEmpty)
+            Text(
+              'No questions in this filter.',
+              style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
+            )
+          else
+            Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: visibleIndexes.map((index) {
+                final questionId = questions[index]['id'] as String;
+                final isAnswered = selectedAnswers.containsKey(questionId);
+                final isCurrent = currentIndex == index;
+                final isReview = markedForReview.contains(questionId);
+                final backgroundColor = isCurrent
+                    ? context.tk.primary
+                    : isReview
+                        ? context.tk.warning
+                        : isAnswered
+                            ? context.tk.success
+                            : context.tk.background;
 
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => goToQuestion(index),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: backgroundColor,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isCurrent ? context.tk.primary : context.tk.border,
-                      width: isCurrent ? 2 : 1,
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => goToQuestion(index),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: backgroundColor,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isCurrent ? context.tk.primary : context.tk.border,
+                        width: isCurrent ? 2 : 1,
+                      ),
                     ),
+                    child: Text('${index + 1}',
+                      style: TextStyle(
+                        color: isCurrent || isReview || isAnswered ? Colors.white : context.tk.textSecondary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      )),
                   ),
-                  child: Text('${index + 1}',
-                    style: TextStyle(
-                      color: isCurrent || isReview || isAnswered ? Colors.white : context.tk.textSecondary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    )),
-                ),
-              );
-            }),
-          ),
+                );
+              }).toList(),
+            ),
         ],
       ),
     );
@@ -1104,6 +1406,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       child: Scaffold(
         appBar: AppBar(
           actions: [
+            IconButton(
+              tooltip: 'Text Size (${(_questionFontScale * 100).round()}%)',
+              icon: const Icon(Icons.format_size_rounded),
+              onPressed: _cycleFontScale,
+            ),
             // यह Icon केवल Question और Answer Options की भाषा बदलेगा।
             CompositedTransformTarget(
               link: _questionLanguageIconLink,
@@ -1288,7 +1595,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           // चुनी हुई भाषा में Question Text दिखाएँ
                           'Q${currentIndex + 1}. ${_getLocalizedText(question, isHindi: _isQuestionHindi, hindiKey: 'question_text_hi', englishKey: 'question_text_en', fallbackKey: 'question_text')}',
                           style: TextStyle(
-                            fontSize: 19,
+                            fontSize: 19 * _questionFontScale,
+                            height: 1.4,
                             fontWeight: FontWeight.bold,
                             color: this.context.tk.primary,
                           ),
@@ -1467,6 +1775,10 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                     englishKey: 'option_text_en',
                                     fallbackKey: 'option_text',
                                     isHindi: _isQuestionHindi,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 15 * _questionFontScale,
+                                    height: 1.35,
                                   ),
                                 ),
                               ),
