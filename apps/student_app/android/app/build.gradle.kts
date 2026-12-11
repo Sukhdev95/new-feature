@@ -4,9 +4,18 @@ plugins {
 
     // Flutter Gradle Plugin
     id("dev.flutter.flutter-gradle-plugin")
+}
 
-    // Firebase Google Services Plugin
-    id("com.google.gms.google-services")
+// google-services.json मौजूद होने पर ही Firebase Google Services Plugin लागू करें
+val hasGoogleServicesJson = listOf(
+    "google-services.json",
+    "src/debug/google-services.json",
+    "src/release/google-services.json",
+    "src/main/google-services.json",
+).any { file(it).exists() }
+
+if (hasGoogleServicesJson) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
