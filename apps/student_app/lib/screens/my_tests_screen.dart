@@ -289,9 +289,12 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'अपनी तैयारी को परखें',
-                            style: TextStyle(
+                          Text(
+                            language.text(
+                              hi: 'अपनी तैयारी को परखें',
+                              en: 'Test Your Preparation',
+                            ),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -299,7 +302,10 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${tests.length} Published Tests उपलब्ध हैं',
+                            language.text(
+                              hi: '${tests.length} प्रकाशित टेस्ट उपलब्ध हैं',
+                              en: '${tests.length} published tests available',
+                            ),
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -346,7 +352,10 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(
-                        'Available Mock Tests',
+                        language.text(
+                          hi: 'उपलब्ध मॉक टेस्ट',
+                          en: 'Available Mock Tests',
+                        ),
                         style: TextStyle(
                           color: this.context.tk.textPrimary,
                           fontWeight: FontWeight.w600,

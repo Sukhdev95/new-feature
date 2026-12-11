@@ -162,11 +162,6 @@ export default function ManualQuestionForm({
 
     setError('')
 
-    if (!form.subject_id || !form.topic_id) {
-      setError('Subject और Topic चुनना जरूरी है।')
-      return
-    }
-
     if (!form.question_hi.trim() || !form.question_en.trim()) {
       setError('Question Hindi और English दोनों में भरें।')
       return
@@ -207,42 +202,45 @@ export default function ManualQuestionForm({
     let questionId: string | null = null
 
     try {
-      // इसी Topic में Hindi या English Question पहले से हो तो Duplicate रोकें।
-      const { data: existingQuestions, error: duplicateCheckError } = await supabase
-        .from('questions')
-        .select('id,question_text_hi,question_text_en')
-        .eq('topic_id', form.topic_id)
+      // यदि Topic चुना गया हो तो उसी Topic में Hindi या English Duplicate रोकें और अगला sort_order निकालें।
+      let nextSortOrder = 1
+      if (form.topic_id) {
+        const { data: existingQuestions, error: duplicateCheckError } = await supabase
+          .from('questions')
+          .select('id,question_text_hi,question_text_en')
+          .eq('topic_id', form.topic_id)
 
-      if (duplicateCheckError) throw duplicateCheckError
+        if (duplicateCheckError) throw duplicateCheckError
 
-      const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim()
-      const newHindi = normalize(form.question_hi)
-      const newEnglish = normalize(form.question_en)
-      const duplicate = (existingQuestions || []).find(item =>
-        (item.question_text_hi && normalize(item.question_text_hi) === newHindi) ||
-        (item.question_text_en && normalize(item.question_text_en) === newEnglish),
-      )
+        const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim()
+        const newHindi = normalize(form.question_hi)
+        const newEnglish = normalize(form.question_en)
+        const duplicate = (existingQuestions || []).find(item =>
+          (item.question_text_hi && normalize(item.question_text_hi) === newHindi) ||
+          (item.question_text_en && normalize(item.question_text_en) === newEnglish),
+        )
 
-      if (duplicate) {
-        throw new Error('इस Topic में मिलता-जुलता Question पहले से मौजूद है। Duplicate Question Save नहीं किया गया।')
+        if (duplicate) {
+          throw new Error('इस Topic में मिलता-जुलता Question पहले से मौजूद है। Duplicate Question Save नहीं किया गया।')
+        }
+
+        const { data: lastQuestion, error: sortError } = await supabase
+          .from('questions')
+          .select('sort_order')
+          .eq('topic_id', form.topic_id)
+          .order('sort_order', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (sortError) throw sortError
+        nextSortOrder = Number(lastQuestion?.sort_order || 0) + 1
       }
-
-      // Question का Sort Order इसी Topic के आखिरी Question से आगे रखें।
-      const { data: lastQuestion, error: sortError } = await supabase
-        .from('questions')
-        .select('sort_order')
-        .eq('topic_id', form.topic_id)
-        .order('sort_order', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      if (sortError) throw sortError
 
       const { data: question, error: questionError } = await supabase
         .from('questions')
         .insert({
-          subject_id: form.subject_id,
-          topic_id: form.topic_id,
+          subject_id: form.subject_id || null,
+          topic_id: form.topic_id || null,
           question_text: form.question_hi.trim(),
           question_text_hi: form.question_hi.trim(),
           question_text_en: form.question_en.trim(),
@@ -252,7 +250,7 @@ export default function ManualQuestionForm({
           original_exam_year: form.question_origin === 'pyq' ? Number(form.original_exam_year) : null,
           marks,
           negative_marks: negativeMarks,
-          sort_order: Number(lastQuestion?.sort_order || 0) + 1,
+          sort_order: nextSortOrder,
           is_active: true,
         })
         .select('id')
@@ -423,22 +421,22 @@ export default function ManualQuestionForm({
         {catalogLoading ? <p>Subject और Topic लोड हो रहे हैं...</p> : (
           <form onSubmit={handleSubmit}>
             <section style={sectionStyle}>
-              <h4>Subject & Topic / विषय और टॉपिक</h4>
+              <h4>Subject & Topic / विषय और टॉपिक (Optional)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
-                <label style={labelStyle}>Subject
-                  <select style={fieldStyle} value={form.subject_id} required onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
-                    <option value="">Subject चुनें</option>
+                <label style={labelStyle}>Subject (Optional)
+                  <select style={fieldStyle} value={form.subject_id} onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
+                    <option value="">Subject चुनें (Optional)</option>
                     {subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
                   </select>
                 </label>
-                <label style={labelStyle}>Topic
-                  <select style={fieldStyle} value={form.topic_id} required onChange={event => updateField('topic_id', event.target.value)} disabled={!form.subject_id || saving}>
-                    <option value="">Topic चुनें</option>
+                <label style={labelStyle}>Topic (Optional)
+                  <select style={fieldStyle} value={form.topic_id} onChange={event => updateField('topic_id', event.target.value)} disabled={!form.subject_id || saving}>
+                    <option value="">Topic चुनें (Optional)</option>
                     {filteredTopics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
                   </select>
                 </label>
               </div>
-              {!subjects.length && <p>पहले Subjects & Topics में कम से कम एक Subject और Topic बनाएँ।</p>}
+              {!subjects.length && <p>अभी कोई Subject नहीं बना है — आप चाहें तो बिना Subject/Topic के भी प्रश्न सेव कर सकते हैं।</p>}
             </section>
 
             <section style={sectionStyle}>

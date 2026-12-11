@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
+import '../services/language_service.dart';
 import 'test_instructions_screen.dart';
 
 /// TestKosh: Subject-first catalogue
@@ -89,6 +90,7 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
   // Subjects Catalogue का Refreshable और Responsive UI
   @override
   Widget build(BuildContext context) {
+    final language = LanguageService.of(context);
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: subjectsFuture,
       builder: (context, snapshot) {
@@ -101,9 +103,15 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
         if (snapshot.hasError) {
           return _subjectState(
             icon: Icons.cloud_off_rounded,
-            title: 'विषय लोड नहीं हो सके',
-            message: 'Internet Connection जाँचें और दोबारा प्रयास करें।',
-            actionLabel: 'Retry',
+            title: language.text(
+              hi: 'विषय लोड नहीं हो सके',
+              en: 'Could not load subjects',
+            ),
+            message: language.text(
+              hi: 'इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।',
+              en: 'Please check your connection and try again.',
+            ),
+            actionLabel: language.text(hi: 'दोबारा प्रयास', en: 'Retry'),
             onAction: _refreshSubjects,
           );
         }
@@ -152,9 +160,12 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'अपने विषय चुनें',
-                            style: TextStyle(
+                          Text(
+                            language.text(
+                              hi: 'अपने विषय चुनें',
+                              en: 'Choose Your Subject',
+                            ),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
@@ -162,7 +173,10 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${subjects.length} Subjects Available',
+                            language.text(
+                              hi: '${subjects.length} विषय उपलब्ध',
+                              en: '${subjects.length} Subjects Available',
+                            ),
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.85),
                               fontSize: 12,
@@ -182,7 +196,10 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
                 controller: searchController,
                 onChanged: (value) => setState(() => searchQuery = value),
                 decoration: InputDecoration(
-                  hintText: 'विषय खोजें / Search Subjects',
+                  hintText: language.text(
+                    hi: 'विषय खोजें...',
+                    en: 'Search subjects...',
+                  ),
                   prefixIcon: Icon(Icons.search_rounded),
                   suffixIcon: searchQuery.isEmpty
                       ? null
@@ -638,13 +655,17 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: topicsFuture,
         builder: (context, snapshot) {
+          final language = LanguageService.of(context);
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
           if (snapshot.hasError) {
             return _ErrorView(
-              message: 'Topics load नहीं हो पाए। Internet जाँचें और Retry करें।',
+              message: language.text(
+                hi: 'टॉपिक लोड नहीं हो पाए। इंटरनेट जाँचें और दोबारा प्रयास करें।',
+                en: 'Could not load topics. Check your connection and retry.',
+              ),
               onRetry: () {
                 setState(() {
                   topicsFuture = loadTopics();
@@ -655,9 +676,15 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
 
           final topics = snapshot.data ?? [];
           if (topics.isEmpty) {
-            return const _EmptyView(
-              title: 'No Topics Available',
-              subtitle: 'इस Subject में Topics अभी उपलब्ध नहीं हैं।',
+            return _EmptyView(
+              title: language.text(
+                hi: 'अभी कोई टॉपिक नहीं है',
+                en: 'No Topics Available',
+              ),
+              subtitle: language.text(
+                hi: 'इस विषय में टॉपिक अभी उपलब्ध नहीं हैं।',
+                en: 'Topics for this subject are not available yet.',
+              ),
             );
           }
 
@@ -669,7 +696,13 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
             return name.contains(query) || description.contains(query);
           }).toList();
 
-          return ListView(
+          return RefreshIndicator(
+            onRefresh: () async {
+              final next = loadTopics();
+              setState(() => topicsFuture = next);
+              await next;
+            },
+            child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
@@ -727,7 +760,10 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${topics.length} Topics Available',
+                          language.text(
+                            hi: '${topics.length} टॉपिक उपलब्ध',
+                            en: '${topics.length} Topics Available',
+                          ),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -746,17 +782,20 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                 controller: searchController,
                 onChanged: (value) => setState(() => searchQuery = value),
                 decoration: InputDecoration(
-                  hintText: 'टॉपिक खोजें / Search Topics',
+                  hintText: language.text(
+                    hi: 'टॉपिक खोजें...',
+                    en: 'Search topics...',
+                  ),
                   prefixIcon: Icon(Icons.search_rounded, color: navy),
                   suffixIcon: searchQuery.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Clear search',
+                          tooltip: language.text(hi: 'साफ करें', en: 'Clear search'),
                           onPressed: () {
                             searchController.clear();
                             setState(() => searchQuery = '');
                           },
-                          icon: Icon(Icons.close_rounded),
+                          icon: const Icon(Icons.close_rounded),
                         ),
                   filled: true,
                   fillColor: context.tk.surface,
@@ -781,7 +820,10 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Available Topics',
+                      language.text(
+                        hi: 'उपलब्ध टॉपिक',
+                        en: 'Available Topics',
+                      ),
                       style: TextStyle(
                         color: navy,
                         fontSize: 17,
@@ -790,7 +832,10 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                     ),
                   ),
                   Text(
-                    '${filteredTopics.length} found',
+                    language.text(
+                      hi: '${filteredTopics.length} मिले',
+                      en: '${filteredTopics.length} found',
+                    ),
                     style: TextStyle(
                       color: this.context.tk.textSecondary,
                       fontSize: 12,
@@ -803,8 +848,14 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
 
               if (filteredTopics.isEmpty)
                 _EmptyView(
-                  title: 'कोई Topic नहीं मिला',
-                  subtitle: 'Search का नाम बदलें या Clear करके सभी Topics देखें।',
+                  title: language.text(
+                    hi: 'कोई टॉपिक नहीं मिला',
+                    en: 'No matching topics',
+                  ),
+                  subtitle: language.text(
+                    hi: 'खोज का शब्द बदलें या साफ करके सभी टॉपिक देखें।',
+                    en: 'Try another search term or clear search to view all topics.',
+                  ),
                 )
               else
                 ...List.generate(filteredTopics.length, (index) {
@@ -838,6 +889,7 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                   );
                 }),
             ],
+          ),
           );
         },
       ),
@@ -1427,6 +1479,7 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
             return matchesType && matchesAttempt && matchesSearch;
           }).toList();
 
+          final language = LanguageService.of(context);
           if (tests.isEmpty) {
             return RefreshIndicator(
               onRefresh: _refreshTests,
@@ -1438,19 +1491,27 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                   Icon(Icons.assignment_late_outlined,
                       color: this.context.tk.textMuted, size: 54),
                   const SizedBox(height: 14),
-                  Text('अभी कोई Test उपलब्ध नहीं है',
+                  Text(
+                    language.text(
+                      hi: 'अभी कोई टेस्ट उपलब्ध नहीं है',
+                      en: 'No tests available yet',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: navy, fontSize: 17,
                         fontWeight: FontWeight.bold)),
                   const SizedBox(height: 7),
-                  Text('इस Topic के Published Tests यहाँ दिखाई देंगे।',
+                  Text(
+                    language.text(
+                      hi: 'इस टॉपिक के प्रकाशित टेस्ट यहाँ दिखाई देंगे।',
+                      en: 'Published tests for this topic will appear here.',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: this.context.tk.textSecondary, height: 1.5)),
                   const SizedBox(height: 16),
                   Center(child: OutlinedButton.icon(
                     onPressed: _refreshTests,
-                    icon: Icon(Icons.refresh_rounded),
-                    label: Text('Refresh Tests'),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(language.text(hi: 'रीफ्रेश करें', en: 'Refresh Tests')),
                   )),
                 ],
               ),
@@ -1490,7 +1551,11 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                         Icon(Icons.library_books_outlined,
                             color: this.context.tk.accent, size: 16),
                         const SizedBox(width: 6),
-                        Text('${tests.length} Published Tests Available',
+                        Text(
+                          language.text(
+                            hi: '${tests.length} प्रकाशित टेस्ट उपलब्ध',
+                            en: '${tests.length} Published Tests Available',
+                          ),
                           style: const TextStyle(color: Colors.white,
                             fontSize: 12, fontWeight: FontWeight.w600)),
                       ]),
@@ -1502,7 +1567,10 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                   controller: _searchController,
                   onChanged: (value) => setState(() => _searchQuery = value),
                   decoration: InputDecoration(
-                    hintText: 'टेस्ट खोजें / Search tests...',
+                    hintText: language.text(
+                      hi: 'टेस्ट खोजें...',
+                      en: 'Search tests...',
+                    ),
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: _searchQuery.isEmpty
                         ? null

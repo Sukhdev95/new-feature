@@ -359,25 +359,34 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'आपकी मेहनत का परिणाम',
-                                      style: TextStyle(
+                                    Text(
+                                      language.text(
+                                        hi: 'आपकी मेहनत का परिणाम',
+                                        en: 'Your Performance Summary',
+                                      ),
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 16,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
-                                    const Text(
-                                      'अपनी Test Performance देखें और सुधार करें',
-                                      style: TextStyle(
+                                    Text(
+                                      language.text(
+                                        hi: 'अपना टेस्ट प्रदर्शन देखें और सुधार करें',
+                                        en: 'Review your test results and keep improving',
+                                      ),
+                                      style: const TextStyle(
                                         color: Colors.white70,
                                         fontSize: 11,
                                       ),
                                     ),
                                     const SizedBox(height: 7),
                                     Text(
-                                      '${results.length} Submitted Attempts',
+                                      language.text(
+                                        hi: '${results.length} सबमिट किए गए प्रयास',
+                                        en: '${results.length} Submitted Attempts',
+                                      ),
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 12,
@@ -426,7 +435,10 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                               const SizedBox(width: 9),
                               Expanded(
                                 child: Text(
-                                  'Test Attempt History',
+                                  language.text(
+                                    hi: 'टेस्ट प्रयास इतिहास',
+                                    en: 'Test Attempt History',
+                                  ),
                                   style: TextStyle(
                                     color: this.context.tk.textPrimary,
                                     fontWeight: FontWeight.w600,
