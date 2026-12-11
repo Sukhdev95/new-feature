@@ -108,8 +108,8 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
     await nextFuture;
   }
 
-  // Instructions Screen खोलने का Function
-  void openTestInstructions({
+  // Instructions Screen खोलने का Function; लौटने पर Attempt Status ताज़ा करें
+  Future<void> openTestInstructions({
     required String testId,
     required String testTitle,
     required String examName,
@@ -122,8 +122,8 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
     String testTitleEnglish = '',
     String testType = '',
     List<String> originalExamLabels = const [],
-  }) {
-    Navigator.push(
+  }) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => TestInstructionsScreen(
@@ -142,6 +142,10 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
         ),
       ),
     );
+    if (!mounted) return;
+    setState(() {
+      testsFuture = loadTests();
+    });
   }
 
   @override

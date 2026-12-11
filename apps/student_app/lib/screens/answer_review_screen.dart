@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/bookmark_service.dart';
 import 'testkosh_theme.dart';
 
 // TestKosh Answer Review Screen
@@ -33,6 +34,12 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
+  // Bookmark & Font Scaling
+  final BookmarkService _bookmarkService = BookmarkService();
+  Set<String> _bookmarkedIds = {};
+  final Set<String> _togglingBookmarkIds = {};
+  double _fontScale = 1.0;
+
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
   Color get pageBackground => context.tk.background;
@@ -49,11 +56,77 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
   void initState() {
     super.initState();
     reviewFuture = loadReview();
+    _loadBookmarks();
 
     // स्क्रीन खुलते ही Translate आइकन के ठीक नीचे Info Bubble दिखाएँ।
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _showQuestionLanguageHint();
     });
+  }
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final ids = await _bookmarkService.getBookmarkedQuestionIds();
+      if (mounted) {
+        setState(() => _bookmarkedIds = ids);
+      }
+    } catch (_) {
+      // Bookmark state optional है; failure पर review बाधित न हो।
+    }
+  }
+
+  Future<void> _toggleBookmark(String questionId, bool isHindi) async {
+    if (questionId.isEmpty || _togglingBookmarkIds.contains(questionId)) return;
+    final wasSaved = _bookmarkedIds.contains(questionId);
+    setState(() {
+      _togglingBookmarkIds.add(questionId);
+      if (wasSaved) {
+        _bookmarkedIds.remove(questionId);
+      } else {
+        _bookmarkedIds.add(questionId);
+      }
+    });
+
+    try {
+      if (wasSaved) {
+        await _bookmarkService.removeBookmark(questionId);
+      } else {
+        await _bookmarkService.saveBookmark(questionId);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            wasSaved
+                ? (isHindi ? 'प्रश्न बुकमार्क से हटा दिया गया।' : 'Removed from Saved Questions.')
+                : (isHindi ? 'प्रश्न Saved Questions में सेव हो गया।' : 'Saved to Saved Questions.'),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        if (wasSaved) {
+          _bookmarkedIds.add(questionId);
+        } else {
+          _bookmarkedIds.remove(questionId);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isHindi
+                ? 'बुकमार्क अपडेट नहीं हो सका। कृपया पुनः प्रयास करें।'
+                : 'Could not update bookmark. Please try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _togglingBookmarkIds.remove(questionId));
+      }
+    }
   }
 
 
@@ -241,7 +314,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
               optionText,
               style: TextStyle(
                 color: textColor,
-                fontSize: 14,
+                fontSize: 14 * _fontScale,
                 height: 1.4,
                 fontWeight: isAnswer || isSelected
                     ? FontWeight.w600
@@ -288,6 +361,14 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
 
     final statusColor = _statusColor(question);
 
+    final questionId =
+        (question['question_id'] ?? question['id'] ?? '').toString();
+    final isBookmarked =
+        questionId.isNotEmpty && _bookmarkedIds.contains(questionId);
+    final isTogglingBookmark = _togglingBookmarkIds.contains(questionId);
+    final imageUrl =
+        (question['question_image_url'] ?? '').toString().trim();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
@@ -306,9 +387,9 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Question number और status row
+          // Question number, status badge और Bookmark button
           Row(
-              children: [
+            children: [
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 11,
@@ -327,7 +408,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               const Spacer(),
               Flexible(
                 child: Container(
@@ -352,6 +433,25 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                   ),
                 ),
               ),
+              if (questionId.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: isBookmarked
+                      ? (isHindi ? 'बुकमार्क हटाएँ' : 'Remove Bookmark')
+                      : (isHindi ? 'प्रश्न सेव करें' : 'Save Question'),
+                  onPressed: isTogglingBookmark
+                      ? null
+                      : () => _toggleBookmark(questionId, isHindi),
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    color: isBookmarked ? orange : context.tk.textSecondary,
+                    size: 22,
+                  ),
+                ),
+              ],
             ],
           ),
           if (isMarkedForReview) ...[
@@ -383,16 +483,28 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
 
           const SizedBox(height: 15),
 
-          // Question text – चुनी हुई भाषा के अनुसार
+          // Question text – चुनी हुई भाषा और Font Scale के अनुसार
           Text(
             questionText,
             style: TextStyle(
               color: context.tk.textPrimary,
-              fontSize: 15,
+              fontSize: 15 * _fontScale,
               height: 1.55,
               fontWeight: FontWeight.w700,
             ),
           ),
+
+          if (imageUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ],
 
           const SizedBox(height: 14),
 
@@ -476,7 +588,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                     explanationText,
                     style: TextStyle(
                       color: context.tk.textSecondary,
-                      fontSize: 13,
+                      fontSize: 13 * _fontScale,
                       height: 1.55,
                     ),
                   ),
@@ -505,6 +617,24 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
         foregroundColor: context.tk.onHeader,
         elevation: 0,
         actions: [
+          IconButton(
+            tooltip: isHindi ? 'अक्षर छोटे करें' : 'Decrease font size',
+            onPressed: _fontScale <= 0.85
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale - 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_decrease_rounded, size: 20),
+          ),
+          IconButton(
+            tooltip: isHindi ? 'अक्षर बड़े करें' : 'Increase font size',
+            onPressed: _fontScale >= 1.35
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale + 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_increase_rounded, size: 20),
+          ),
           CompositedTransformTarget(
             link: _questionLanguageIconLink,
             child: IconButton(

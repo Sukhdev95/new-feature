@@ -125,10 +125,36 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
         title: Text(language.text(hi: 'Saved Questions', en: 'Saved Questions'),
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         actions: [
+          if (selectedOptions.isNotEmpty || revealedQuestionIds.isNotEmpty)
+            IconButton(
+              tooltip: language.text(
+                hi: 'अभ्यास रीसेट करें',
+                en: 'Reset Practice',
+              ),
+              onPressed: () {
+                setState(() {
+                  selectedOptions.clear();
+                  checkedResults.clear();
+                  revealedQuestionIds.clear();
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    duration: const Duration(seconds: 2),
+                    content: Text(
+                      language.text(
+                        hi: 'अभ्यास रीसेट हो गया — अब दोबारा हल करें।',
+                        en: 'Practice reset — you can re-attempt all saved questions.',
+                      ),
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.replay_rounded),
+            ),
           IconButton(
             tooltip: language.text(hi: 'Refresh करें', en: 'Refresh'),
             onPressed: _refreshQuestions,
-            icon: Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
@@ -226,6 +252,38 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                         onTap: () => setState(() =>
                             sortOrder = sortOrder == 'newest' ? 'oldest' : 'newest'),
                       ),
+                      if (searchQuery.trim().isNotEmpty ||
+                          selectedSubjectId != 'all' ||
+                          selectedTopicId != 'all' ||
+                          selectedOrigin != 'all' ||
+                          sortOrder != 'newest') ...[
+                        const SizedBox(width: 7),
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.clear_all_rounded,
+                            size: 16,
+                            color: this.context.tk.error,
+                          ),
+                          label: Text(
+                            language.text(hi: 'साफ करें', en: 'Reset'),
+                            style: TextStyle(
+                              color: this.context.tk.error,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: () {
+                            searchController.clear();
+                            setState(() {
+                              searchQuery = '';
+                              selectedSubjectId = 'all';
+                              selectedTopicId = 'all';
+                              selectedOrigin = 'all';
+                              sortOrder = 'newest';
+                            });
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -26,6 +26,10 @@ export default function QuestionReviewHistoryPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [reviewerFilter, setReviewerFilter] = useState('all')
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all')
+  const [verificationFilter, setVerificationFilter] = useState<'all' | 'verified' | 'incomplete'>('all')
+  const [filterNow, setFilterNow] = useState(() => Date.now())
 
   const loadHistory = useCallback(async () => {
     setLoading(true)
@@ -109,6 +113,7 @@ export default function QuestionReviewHistoryPage() {
           reviewer_name: row.reviewed_by ? (reviewerMap.get(row.reviewed_by) || 'Admin') : 'Unknown Admin',
         }
       }))
+      setFilterNow(Date.now())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Review History लोड नहीं हो सकी।')
       setItems([])
@@ -126,14 +131,51 @@ export default function QuestionReviewHistoryPage() {
     pending: items.filter(item => item.review_status === 'pending').length,
   }), [items])
 
+  const reviewers = useMemo(() => {
+    const names = new Set<string>()
+    for (const item of items) {
+      if (item.reviewer_name) names.add(item.reviewer_name)
+    }
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [items])
+
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    status !== 'all' ||
+    reviewerFilter !== 'all' ||
+    dateFilter !== 'all' ||
+    verificationFilter !== 'all'
+
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase()
+    const todayStart = new Date(filterNow)
+    todayStart.setHours(0, 0, 0, 0)
+
     return items.filter(item => {
       const statusMatch = status === 'all' || item.review_status === status
+      if (!statusMatch) return false
+
+      if (reviewerFilter !== 'all' && item.reviewer_name !== reviewerFilter) return false
+
+      if (verificationFilter !== 'all') {
+        const isFullyVerified = item.source_verified && item.answer_verified && item.fact_verified
+        if (verificationFilter === 'verified' && !isFullyVerified) return false
+        if (verificationFilter === 'incomplete' && isFullyVerified) return false
+      }
+
+      if (dateFilter !== 'all') {
+        if (!item.reviewed_at) return false
+        const reviewedTime = new Date(item.reviewed_at).getTime()
+        if (Number.isNaN(reviewedTime)) return false
+        if (dateFilter === 'today' && reviewedTime < todayStart.getTime()) return false
+        if (dateFilter === '7d' && filterNow - reviewedTime > 7 * 24 * 60 * 60 * 1000) return false
+        if (dateFilter === '30d' && filterNow - reviewedTime > 30 * 24 * 60 * 60 * 1000) return false
+      }
+
       const searchMatch = !term || [item.question_hi, item.question_en, item.bank_label, item.reviewer_name, item.review_note || ''].some(value => value.toLocaleLowerCase().includes(term))
-      return statusMatch && searchMatch
+      return searchMatch
     })
-  }, [items, search, status])
+  }, [items, search, status, reviewerFilter, dateFilter, verificationFilter, filterNow])
 
   function exportCSV() {
     const headers = ['Reviewed At','Status','Question Hindi','Question English','Question Bank','Reviewer','Quality Score','Review Note','Source Verified','Answer Verified','Fact Verified']
@@ -143,10 +185,10 @@ export default function QuestionReviewHistoryPage() {
       item.reviewer_name, item.quality_score, item.review_note,
       item.source_verified, item.answer_verified, item.fact_verified,
     ])].map(row => row.map(escape).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob(['\\uFEFF' + lines], { type: 'text/csv;charset=utf-8;' }))
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + lines], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'testkosh-question-review-history.csv'
+    link.download = `testkosh-question-review-history-${new Date().toISOString().slice(0, 10)}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }
@@ -177,7 +219,7 @@ export default function QuestionReviewHistoryPage() {
         <article><span>Pending</span><strong>{counts.pending}</strong><small>Pending status with review date</small></article>
       </div>
 
-      <div className="review-history-toolbar">
+      <div className="review-history-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
         <label className="review-history-search"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Question, Bank, Reviewer या Note खोजें"/>{search && <button type="button" onClick={() => setSearch('')}>×</button>}</label>
         <select value={status} onChange={event => setStatus(event.target.value)} aria-label="Filter by review status">
           <option value="all">All Status ({counts.all})</option>
@@ -185,6 +227,45 @@ export default function QuestionReviewHistoryPage() {
           <option value="rejected">Rejected ({counts.rejected})</option>
           <option value="pending">Pending ({counts.pending})</option>
         </select>
+        {reviewers.length > 0 && (
+          <select value={reviewerFilter} onChange={event => setReviewerFilter(event.target.value)} aria-label="Filter by reviewer">
+            <option value="all">All Reviewers</option>
+            {reviewers.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        )}
+        <select
+          value={dateFilter}
+          onChange={event => {
+            setFilterNow(Date.now())
+            setDateFilter(event.target.value as 'all' | 'today' | '7d' | '30d')
+          }}
+          aria-label="Filter by date range"
+        >
+          <option value="all">All Time</option>
+          <option value="today">Today</option>
+          <option value="7d">Last 7 Days</option>
+          <option value="30d">Last 30 Days</option>
+        </select>
+        <select value={verificationFilter} onChange={event => setVerificationFilter(event.target.value as 'all' | 'verified' | 'incomplete')} aria-label="Filter by verification">
+          <option value="all">All Verifications</option>
+          <option value="verified">Fully Verified (3/3)</option>
+          <option value="incomplete">Incomplete Verification</option>
+        </select>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('')
+              setStatus('all')
+              setReviewerFilter('all')
+              setDateFilter('all')
+              setVerificationFilter('all')
+            }}
+            style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--admin-border)', background: 'var(--admin-surface-soft)', color: 'var(--tk-primary)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          >
+            Clear Filters ({filtered.length}/{items.length})
+          </button>
+        )}
       </div>
 
       {error && <div className="review-history-error">{error}</div>}

@@ -227,6 +227,67 @@ export default function AnalyticsPage() {
     URL.revokeObjectURL(url)
   }
 
+  // Top Performing Students Leaderboard को CSV में Export करें
+  const exportLeaderboardCSV = () => {
+    if (filteredTopStudents.length === 0) {
+      setNotice('Export करने के लिए कोई Leaderboard Data उपलब्ध नहीं है।')
+      return
+    }
+    setNotice('')
+    const escapeCSV = (value: string | number) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const headers = ['Rank', 'Student Name', 'Mobile', 'Student ID', 'Total Attempts', 'Average Score (%)']
+    const rows = filteredTopStudents.map((student, idx) => [
+      idx + 1,
+      student.student_name,
+      student.mobile_number || '',
+      student.user_id,
+      student.attempts,
+      student.averagePercentage.toFixed(2),
+    ])
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map((row) => row.map(escapeCSV).join(',')),
+    ].join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `TestKosh_Leaderboard_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  // Test-Wise Performance Breakdown को CSV में Export करें
+  const exportTestBreakdownCSV = () => {
+    if (testBreakdown.length === 0) {
+      setNotice('Export करने के लिए कोई Test Performance Data उपलब्ध नहीं है।')
+      return
+    }
+    setNotice('')
+    const escapeCSV = (value: string | number) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const headers = ['Test', 'Attempts', 'Average Score (%)', 'Best Score (%)', 'Avg Accuracy (%)']
+    const rows = testBreakdown.map((item) => [
+      item.title,
+      item.attempts,
+      item.avgPct.toFixed(2),
+      item.bestPct.toFixed(2),
+      item.accuracy.toFixed(2),
+    ])
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map((row) => row.map(escapeCSV).join(',')),
+    ].join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `TestKosh_Test_Breakdown_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
   // Date को YYYY-MM-DD Format में बदलें (Local Date के अनुसार)
   const getLocalDateKey = (dateString: string) => {
     const date = new Date(dateString)
@@ -561,10 +622,20 @@ export default function AnalyticsPage() {
 
       {/* Top Students Table */}
       <section className="analytics-data-panel" style={styles.panel}>
-        <h3>
-          <Trophy size={20} style={{ verticalAlign: 'middle' }} /> Top
-          Performing Students
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <h3 style={{ margin: 0 }}>
+            <Trophy size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            Top Performing Students
+          </h3>
+          <button
+            type="button"
+            onClick={exportLeaderboardCSV}
+            disabled={filteredTopStudents.length === 0}
+            style={{ ...styles.exportButton, padding: '7px 12px', fontSize: 12, opacity: filteredTopStudents.length === 0 ? 0.5 : 1 }}
+          >
+            <FileSpreadsheet size={15} /> Export Leaderboard CSV
+          </button>
+        </div>
 
         {filteredTopStudents.length === 0 ? (
           <p style={{ color: 'var(--admin-muted)' }}>
@@ -607,10 +678,20 @@ export default function AnalyticsPage() {
 
       {/* Test-Wise Performance Breakdown */}
       <section className="analytics-data-panel" style={styles.panel}>
-        <h3>
-          <BarChart3 size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-          Test-Wise Performance Breakdown
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <h3 style={{ margin: 0 }}>
+            <BarChart3 size={20} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            Test-Wise Performance Breakdown
+          </h3>
+          <button
+            type="button"
+            onClick={exportTestBreakdownCSV}
+            disabled={testBreakdown.length === 0}
+            style={{ ...styles.exportButton, padding: '7px 12px', fontSize: 12, opacity: testBreakdown.length === 0 ? 0.5 : 1 }}
+          >
+            <FileSpreadsheet size={15} /> Export Breakdown CSV
+          </button>
+        </div>
 
         {testBreakdown.length === 0 ? (
           <p style={{ color: 'var(--admin-muted)' }}>
