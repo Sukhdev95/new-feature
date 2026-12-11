@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { Plus, Search, Pencil, Trash2, X, RefreshCw } from 'lucide-react'
+import { Plus, Search, Pencil, Trash2, X, RefreshCw, Download } from 'lucide-react'
 
 type Exam = {
   id: string
@@ -55,7 +55,21 @@ export default function ExamsPage() {
   }
 
   useEffect(() => {
-    loadExams()
+    let active = true
+    void supabase
+      .from('exams')
+      .select('id, name, slug, description, category, is_active, sort_order')
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setMessage(`Exams Load Error: ${error.message}`)
+        } else {
+          setExams((data ?? []) as Exam[])
+        }
+        setLoading(false)
+      })
+    return () => { active = false }
   }, [])
 
   // Exam Name से URL-friendly Slug बनाएँ
@@ -181,6 +195,32 @@ export default function ExamsPage() {
   const activeExamCount = exams.filter((exam) => exam.is_active).length
   const inactiveExamCount = exams.length - activeExamCount
 
+  function escapeCsvCell(value: unknown) {
+    const str = String(value ?? '')
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
+  }
+
+  function exportExamsCsv() {
+    if (!filteredExams.length) return
+    const headers = ['Exam Name', 'Slug', 'Category', 'Sort Order', 'Status', 'Description']
+    const rows = filteredExams.map((exam) => [
+      exam.name,
+      exam.slug,
+      exam.category ?? '',
+      exam.sort_order,
+      exam.is_active ? 'Active' : 'Inactive',
+      exam.description ?? '',
+    ])
+    const csv = '\uFEFF' + [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `testkosh-exams-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <section className="exams-page">
       {/* STEP 22: Exam Management का Professional Header */}
@@ -246,6 +286,16 @@ export default function ExamsPage() {
         </div>
 
         <div className="exam-toolbar-actions">
+          <button
+            type="button"
+            className="exam-refresh-button"
+            onClick={exportExamsCsv}
+            disabled={loading || filteredExams.length === 0}
+            title="Download filtered exams as CSV"
+          >
+            <Download size={16} />
+            Export CSV
+          </button>
           <button className="exam-refresh-button" onClick={loadExams} disabled={loading}>
             <RefreshCw size={17} className={loading ? 'exam-refresh-spinning' : ''} />
             {loading ? 'Loading...' : 'Refresh'}

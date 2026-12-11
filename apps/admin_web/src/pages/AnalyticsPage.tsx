@@ -153,7 +153,11 @@ export default function AnalyticsPage() {
   }
 
   useEffect(() => {
-    loadAnalytics()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void loadAnalytics()
+    })
+    return () => { active = false }
   }, [])
 
   // Filter किए गए Reports को CSV File में Export करें

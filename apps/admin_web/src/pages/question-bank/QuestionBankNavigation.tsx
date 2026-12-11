@@ -73,8 +73,13 @@ export function CreateCategoryTestForm({ category, initialFolderName = '', onCan
   }, [isSubjectTopic])
 
   useEffect(() => {
-    if (!isSubjectTopic || !subjectId) { setTopics([]); setTopicId(''); return }
     let active = true
+    if (!isSubjectTopic || !subjectId) {
+      Promise.resolve().then(() => {
+        if (active) { setTopics([]); setTopicId('') }
+      })
+      return () => { active = false }
+    }
     void supabase.from('topics').select('id,subject_id,name,name_hi,name_en').eq('subject_id', subjectId).order('sort_order').then(({ data, error }) => {
       if (!active) return
       if (error) setError(`Topics Load Error: ${error.message}`)

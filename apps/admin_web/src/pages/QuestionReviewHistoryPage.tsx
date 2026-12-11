@@ -122,7 +122,13 @@ export default function QuestionReviewHistoryPage() {
     }
   }, [])
 
-  useEffect(() => { void loadHistory() }, [loadHistory])
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void loadHistory()
+    })
+    return () => { active = false }
+  }, [loadHistory])
 
   const counts = useMemo(() => ({
     all: items.length,

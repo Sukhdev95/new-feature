@@ -106,7 +106,13 @@ export default function TestsPage() {
     setLoading(false)
   }
 
-  useEffect(() => { void loadTests() }, [])
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void loadTests()
+    })
+    return () => { active = false }
+  }, [])
 
   const availableYears = useMemo(() => {
     const years = new Set<number>()
@@ -220,14 +226,18 @@ export default function TestsPage() {
 
   useEffect(() => {
     const activeTest = tests.find(test => test.id === selectedTestId) ?? null
-    if (!activeTest) {
-      let active = true
-      Promise.resolve().then(() => {
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      if (!activeTest) {
+        setReadiness(emptyReadiness)
+        return
+      }
+      void checkReadiness(activeTest, true).catch(() => {
         if (active) setReadiness(emptyReadiness)
       })
-      return () => { active = false }
-    }
-    void checkReadiness(activeTest, true).catch(() => setReadiness(emptyReadiness))
+    })
+    return () => { active = false }
   }, [selectedTestId, tests])
 
   function startCreate(category: BankCategory) {

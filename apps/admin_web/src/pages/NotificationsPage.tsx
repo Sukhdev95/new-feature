@@ -122,7 +122,11 @@ export default function NotificationsPage() {
   }
 
   useEffect(() => {
-    void loadData()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void loadData()
+    })
+    return () => { active = false }
   }, [])
 
   // नया Announcement Form खोलें

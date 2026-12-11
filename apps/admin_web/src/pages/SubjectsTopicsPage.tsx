@@ -11,6 +11,7 @@ import {
   Check,
   Search,
   Upload,
+  Download,
   FileSpreadsheet,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -45,7 +46,7 @@ export default function SubjectsTopicsPage() {
   // Default में सभी Exams का Common Subject Catalogue दिखाएँ।
   const [selectedSubject, setSelectedSubject] = useState('')
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   // Catalogue में Subject और चुने हुए Subject में Topic खोजने के लिए
@@ -107,10 +108,48 @@ export default function SubjectsTopicsPage() {
     }
   }
 
-  useEffect(() => { void loadSubjects() }, [])
+  useEffect(() => {
+    let active = true
+    void supabase
+      .from('subjects')
+      .select('id, name, name_hi, name_en, description, sort_order, is_active')
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setError(error.message)
+          setSubjects([])
+        } else {
+          setSubjects(data || [])
+        }
+        setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
-    loadTopics(selectedSubject)
+    let active = true
+    if (!selectedSubject) {
+      Promise.resolve().then(() => {
+        if (active) setTopics([])
+      })
+      return () => { active = false }
+    }
+    void supabase
+      .from('topics')
+      .select('id, subject_id, name, name_hi, name_en, description, sort_order, is_active')
+      .eq('subject_id', selectedSubject)
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setError(error.message)
+          setTopics([])
+        } else {
+          setTopics(data || [])
+        }
+      })
+    return () => { active = false }
   }, [selectedSubject])
 
   // Subject Form खोलें
@@ -431,6 +470,66 @@ export default function SubjectsTopicsPage() {
   const activeSubjects = subjects.filter((subject) => subject.is_active).length
   const activeTopics = topics.filter((topic) => topic.is_active).length
 
+  function escapeCsvCell(value: unknown) {
+    const str = String(value ?? '')
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
+  }
+
+  function downloadCsvFile(filename: string, rows: unknown[][]) {
+    const csv = '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function downloadSampleSyllabusCsv() {
+    downloadCsvFile('testkosh-syllabus-sample.csv', [
+      ['subject_key', 'subject_hi', 'chapter_no', 'chapter_title_hi'],
+      ['Rajasthan History', 'राजस्थान का इतिहास', 1, 'राजस्थान के इतिहास के प्रमुख स्रोत'],
+      ['Rajasthan History', 'राजस्थान का इतिहास', 2, 'राजस्थान की प्राचीन सभ्यताएँ'],
+      ['Rajasthan Geography', 'राजस्थान का भूगोल', 1, 'राजस्थान की स्थिति, विस्तार एवं भौतिक प्रदेश'],
+    ])
+  }
+
+  function exportCatalogueCsv() {
+    const rows: unknown[][] = [
+      ['Type', 'Subject (Hindi)', 'Subject (English)', 'Topic (Hindi)', 'Topic (English)', 'Order', 'Status'],
+    ]
+    if (selectedSubject && topics.length > 0) {
+      const parent = subjects.find((item) => item.id === selectedSubject)
+      for (const topic of filteredTopics) {
+        rows.push([
+          'Topic',
+          parent?.name_hi || parent?.name || '',
+          parent?.name_en || parent?.name || '',
+          topic.name_hi || topic.name,
+          topic.name_en || topic.name,
+          topic.sort_order,
+          topic.is_active ? 'Active' : 'Inactive',
+        ])
+      }
+      downloadCsvFile(`testkosh-topics-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+      return
+    }
+    for (const group of filteredSubjectGroups) {
+      const subject = group[0]
+      rows.push([
+        'Subject',
+        subject.name_hi || subject.name,
+        subject.name_en || subject.name,
+        '',
+        '',
+        subject.sort_order,
+        subject.is_active ? 'Active' : 'Inactive',
+      ])
+    }
+    downloadCsvFile(`testkosh-subjects-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+  }
+
   return (
     <div className="management-page step23-management-page">
       <section className="step23-hero">
@@ -443,17 +542,29 @@ export default function SubjectsTopicsPage() {
             <span>{subjects.length} Subject Records</span>
           </div>
         </div>
-        <button
-          className="step23-refresh-btn"
-          onClick={() => {
-            void loadSubjects()
-            loadTopics(selectedSubject)
-          }}
-          disabled={loading}
-        >
-          <RefreshCw size={16} className={loading ? 'step23-spin' : ''} />
-          {loading ? 'Refreshing...' : 'Refresh Data'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="step23-refresh-btn"
+            onClick={exportCatalogueCsv}
+            disabled={loading || subjects.length === 0}
+            title={selectedSubject && topics.length > 0 ? 'Export selected subject topics CSV' : 'Export subjects CSV'}
+          >
+            <Download size={16} />
+            {selectedSubject && topics.length > 0 ? 'Export Topics CSV' : 'Export Subjects CSV'}
+          </button>
+          <button
+            className="step23-refresh-btn"
+            onClick={() => {
+              void loadSubjects()
+              loadTopics(selectedSubject)
+            }}
+            disabled={loading}
+          >
+            <RefreshCw size={16} className={loading ? 'step23-spin' : ''} />
+            {loading ? 'Refreshing...' : 'Refresh Data'}
+          </button>
+        </div>
       </section>
 
 
@@ -463,20 +574,29 @@ export default function SubjectsTopicsPage() {
             <h2><FileSpreadsheet size={19} /> Bulk Syllabus Import</h2>
             <span>एक CSV से Subject और उसके Chapters/Topics जोड़ें</span>
           </div>
-          <label className="primary-btn" style={{ cursor: importingCsv ? 'wait' : 'pointer', opacity: importingCsv ? 0.65 : 1 }}>
-            <Upload size={16} /> {importingCsv ? 'Importing...' : 'Upload Syllabus CSV'}
-            <input
-              key={csvInputKey}
-              type="file"
-              accept=".csv,text/csv"
-              disabled={importingCsv}
-              style={{ display: 'none' }}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void importSyllabusCsv(file)
-              }}
-            />
-          </label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={downloadSampleSyllabusCsv}
+            >
+              <Download size={15} /> Sample CSV
+            </button>
+            <label className="primary-btn" style={{ cursor: importingCsv ? 'wait' : 'pointer', opacity: importingCsv ? 0.65 : 1 }}>
+              <Upload size={16} /> {importingCsv ? 'Importing...' : 'Upload Syllabus CSV'}
+              <input
+                key={csvInputKey}
+                type="file"
+                accept=".csv,text/csv"
+                disabled={importingCsv}
+                style={{ display: 'none' }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void importSyllabusCsv(file)
+                }}
+              />
+            </label>
+          </div>
         </div>
         <p className="empty-state">CSV में ये columns होने चाहिए: subject_key, subject_hi, chapter_no, chapter_title_hi. Existing Subject/Topic नाम मिलते हैं तो duplicate नहीं बनेंगे।</p>
         {importSummary && <div className="management-success">{importSummary}</div>}

@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'answer_review_screen.dart';
 import 'performance_analytics_screen.dart';
 import 'revision_screen.dart';
+import 'test_instructions_screen.dart';
 import 'testkosh_theme.dart';
+import '../services/language_service.dart';
 
 // Test Result Screen – परिणाम और प्रदर्शन का सारांश
 class ResultScreen extends StatefulWidget {
@@ -42,7 +44,7 @@ class _ResultScreenState extends State<ResultScreen> {
 
     // Login नहीं है तो Result Access रोक दें
     if (user == null) {
-      throw Exception('कृपया दोबारा Login करें।');
+      throw Exception('Please sign in again.');
     }
 
     // केवल अपने Attempt का Submitted Result प्राप्त करें
@@ -60,18 +62,26 @@ class _ResultScreenState extends State<ResultScreen> {
 
     final result = Map<String, dynamic>.from(response);
 
-    // Result में Test Type दिखाएँ; Migration से पहले Unclassified रहेगा।
+    // Result में Test Type और Re-attempt metadata लोड करें।
     try {
       final test = await supabase
           .from('tests')
-          .select('test_type')
+          .select(
+            'id, title, title_hi, title_en, description, duration_minutes, '
+            'total_questions, total_marks, negative_marking, negative_marks, '
+            'test_type, original_exam_name',
+          )
           .eq('id', response['test_id'].toString())
           .maybeSingle();
       result['test_type'] = test?['test_type'];
+      if (test != null) {
+        result['test_meta'] = Map<String, dynamic>.from(test);
+      }
     } catch (error) {
-      // पुराने Database में test_type Column न होने पर Result फिर भी खुलेगा।
+      // पुराने Database schema में कुछ optional columns न होने पर fallback करें।
       final message = error.toString().toLowerCase();
       if (!message.contains('test_type') &&
+          !message.contains('title_hi') &&
           !message.contains('schema cache') &&
           !message.contains('column')) {
         rethrow;
@@ -89,36 +99,66 @@ class _ResultScreenState extends State<ResultScreen> {
     return '${minutes}m ${remaining}s';
   }
 
-  Map<String, dynamic> _performanceVerdict(double scorePercentage) {
+  String _testTypeLabel(String value, LanguageService language) {
+    switch (value.toLowerCase()) {
+      case 'pyq':
+        return language.text(hi: 'पिछले वर्षों के प्रश्न (PYQ)', en: 'PYQ');
+      case 'practice':
+      case 'practice_test':
+        return language.text(hi: 'अभ्यास टेस्ट', en: 'PRACTICE TEST');
+      case 'topic_test':
+        return language.text(hi: 'टॉपिक टेस्ट', en: 'TOPIC TEST');
+      case 'mixed':
+      case 'mixed_test':
+        return language.text(hi: 'मिश्रित टेस्ट', en: 'MIXED TEST');
+      case 'daily_quiz':
+        return language.text(hi: 'दैनिक क्विज़', en: 'DAILY QUIZ');
+      case 'current_affairs':
+        return language.text(hi: 'करंट अफेयर्स', en: 'CURRENT AFFAIRS');
+      case 'mock':
+      case 'mock_test':
+      case 'full_mock':
+        return language.text(hi: 'फुल मॉक टेस्ट', en: 'FULL MOCK TEST');
+      default:
+        return value.replaceAll('_', ' ').toUpperCase();
+    }
+  }
+
+  Map<String, dynamic> _performanceVerdict(
+    double scorePercentage,
+    LanguageService language,
+  ) {
     if (scorePercentage >= 80) {
       return {
-        'label': 'Excellent / उत्कृष्ट प्रदर्शन',
+        'label': language.text(hi: 'उत्कृष्ट प्रदर्शन', en: 'Excellent'),
         'color': context.tk.success,
         'icon': Icons.workspace_premium_rounded,
       };
     }
     if (scorePercentage >= 60) {
       return {
-        'label': 'Good Job / अच्छा प्रदर्शन',
+        'label': language.text(hi: 'अच्छा प्रदर्शन', en: 'Good Job'),
         'color': context.tk.primary,
         'icon': Icons.thumb_up_alt_rounded,
       };
     }
     if (scorePercentage >= 40) {
       return {
-        'label': 'Keep Improving / और बेहतर करें',
+        'label': language.text(hi: 'और बेहतर करें', en: 'Keep Improving'),
         'color': context.tk.warning,
         'icon': Icons.trending_up_rounded,
       };
     }
     return {
-      'label': 'Needs Practice / और अभ्यास करें',
+      'label': language.text(hi: 'और अभ्यास करें', en: 'Needs Practice'),
       'color': context.tk.error,
       'icon': Icons.auto_fix_high_rounded,
     };
   }
 
   Future<void> _copyScoreSummary({
+    required LanguageService language,
+    required String displayTitle,
     required double obtainedMarks,
     required double totalMarks,
     required double scorePercentage,
@@ -128,26 +168,65 @@ class _ResultScreenState extends State<ResultScreen> {
     required int unanswered,
     required int timeTaken,
   }) async {
-    final summaryText = [
-      'TestKosh Result Scorecard',
-      'Test: ${widget.testTitle}',
-      'Score: ${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)} (${scorePercentage.toStringAsFixed(1)}%)',
-      'Accuracy: ${accuracy.toStringAsFixed(1)}%',
-      'Correct: $correct | Wrong: $wrong | Skipped: $unanswered',
-      'Time Taken: ${formatTime(timeTaken)}',
-    ].join('\n');
+    final summaryText = language.isHindi
+        ? [
+            'TestKosh परिणाम सारांश',
+            'टेस्ट: $displayTitle',
+            'स्कोर: ${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)} (${scorePercentage.toStringAsFixed(1)}%)',
+            'शुद्धता: ${accuracy.toStringAsFixed(1)}%',
+            'सही: $correct | गलत: $wrong | छोड़े: $unanswered',
+            'लगा समय: ${formatTime(timeTaken)}',
+          ].join('\n')
+        : [
+            'TestKosh Result Scorecard',
+            'Test: $displayTitle',
+            'Score: ${obtainedMarks.toStringAsFixed(2)} / ${totalMarks.toStringAsFixed(2)} (${scorePercentage.toStringAsFixed(1)}%)',
+            'Accuracy: ${accuracy.toStringAsFixed(1)}%',
+            'Correct: $correct | Wrong: $wrong | Skipped: $unanswered',
+            'Time Taken: ${formatTime(timeTaken)}',
+          ].join('\n');
 
     await Clipboard.setData(ClipboardData(text: summaryText));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Result summary copied! / परिणाम सारांश कॉपी हो गया।',
+            language.text(
+              hi: 'परिणाम सारांश कॉपी हो गया।',
+              en: 'Result summary copied!',
+            ),
           ),
         ),
       );
+  }
+
+  void _reattemptTest(
+    Map<String, dynamic> testMeta,
+    String displayTitle,
+    LanguageService language,
+  ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TestInstructionsScreen(
+          testId: testMeta['id'].toString(),
+          testTitle: displayTitle,
+          testTitleEnglish: testMeta['title_en']?.toString() ?? '',
+          examName: (testMeta['original_exam_name']?.toString().trim().isNotEmpty == true)
+              ? testMeta['original_exam_name'].toString()
+              : language.text(hi: 'टेस्टकोश परीक्षा', en: 'TestKosh Exam'),
+          description: testMeta['description']?.toString() ?? '',
+          durationMinutes: (testMeta['duration_minutes'] as num?)?.toInt() ?? 0,
+          totalQuestions: (testMeta['total_questions'] as num?)?.toInt() ?? 0,
+          totalMarks: (testMeta['total_marks'] as num?)?.toInt() ?? 0,
+          negativeMarking: testMeta['negative_marking'] == true,
+          negativeMarks: (testMeta['negative_marks'] as num?)?.toDouble() ?? 0.0,
+          testType: testMeta['test_type']?.toString() ?? '',
+        ),
+      ),
+    );
   }
 
   // छोटे Statistics Card – एक Row में दो Cards
@@ -234,6 +313,9 @@ class _ResultScreenState extends State<ResultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tk = context.tk;
+    final language = LanguageService.of(context);
+
     return Scaffold(
       backgroundColor: pageBackground,
       appBar: AppBar(
@@ -241,8 +323,8 @@ class _ResultScreenState extends State<ResultScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          'Test Result / टेस्ट परिणाम',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          language.text(hi: 'टेस्ट परिणाम', en: 'Test Result'),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         automaticallyImplyLeading: false,
       ),
@@ -264,22 +346,28 @@ class _ResultScreenState extends State<ResultScreen> {
                   children: [
                     Icon(
                       Icons.cloud_off_rounded,
-                      color: this.context.tk.textMuted,
+                      color: tk.textMuted,
                       size: 52,
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Result load नहीं हो सका।',
-                      style: TextStyle(
+                      language.text(
+                        hi: 'परिणाम लोड नहीं हो सका।',
+                        en: 'Could not load test result.',
+                      ),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'कृपया Internet Connection जाँचकर दोबारा प्रयास करें।',
+                      language.text(
+                        hi: 'कृपया इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।',
+                        en: 'Please check your internet connection and try again.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: this.context.tk.textSecondary),
+                      style: TextStyle(color: tk.textSecondary),
                     ),
                     const SizedBox(height: 18),
                     ElevatedButton.icon(
@@ -288,8 +376,10 @@ class _ResultScreenState extends State<ResultScreen> {
                           resultFuture = loadResult();
                         });
                       },
-                      icon: Icon(Icons.refresh),
-                      label: Text('Retry / पुनः प्रयास'),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(
+                        language.text(hi: 'पुनः प्रयास करें', en: 'Retry'),
+                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: navy,
                         foregroundColor: Colors.white,
@@ -302,6 +392,19 @@ class _ResultScreenState extends State<ResultScreen> {
           }
 
           final result = snapshot.data!;
+          final testMeta = result['test_meta'] is Map
+              ? Map<String, dynamic>.from(result['test_meta'] as Map)
+              : null;
+
+          final displayTitle = testMeta != null
+              ? (language.isHindi
+                  ? ((testMeta['title_hi']?.toString().trim().isNotEmpty == true)
+                      ? testMeta['title_hi'].toString()
+                      : widget.testTitle)
+                  : ((testMeta['title_en']?.toString().trim().isNotEmpty == true)
+                      ? testMeta['title_en'].toString()
+                      : widget.testTitle))
+              : widget.testTitle;
 
           // Supabase से आए मौजूदा Result fields ही उपयोग किए जा रहे हैं।
           final totalQuestions =
@@ -325,6 +428,9 @@ class _ResultScreenState extends State<ResultScreen> {
               totalMarks <= 0 ? 0.0 : (obtainedMarks / totalMarks) * 100;
           final scoreProgress =
               (scorePercentage / 100).clamp(0.0, 1.0).toDouble();
+          final statusText = result['status']?.toString().toLowerCase() == 'submitted'
+              ? language.text(hi: 'सबमिट हो गया', en: 'Submitted')
+              : result['status'].toString();
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -336,7 +442,7 @@ class _ResultScreenState extends State<ResultScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [navy, this.context.tk.primary],
+                      colors: [navy, tk.primary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -366,8 +472,11 @@ class _ResultScreenState extends State<ResultScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Test Completed!',
-                        style: TextStyle(
+                        language.text(
+                          hi: 'टेस्ट पूरा हुआ!',
+                          en: 'Test Completed!',
+                        ),
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
@@ -375,23 +484,27 @@ class _ResultScreenState extends State<ResultScreen> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'टेस्ट पूरा करने के लिए बधाई',
-                        style: TextStyle(
+                        language.text(
+                          hi: 'टेस्ट पूरा करने के लिए बधाई',
+                          en: 'Congratulations on completing the test',
+                        ),
+                        style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 13,
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        widget.testTitle,
+                        displayTitle,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (result['test_type'] != null) ...[
+                      if (result['test_type'] != null &&
+                          result['test_type'].toString().trim().isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -403,8 +516,11 @@ class _ResultScreenState extends State<ResultScreen> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            result['test_type'].toString().toUpperCase(),
-                            style: TextStyle(
+                            _testTypeLabel(
+                              result['test_type'].toString(),
+                              language,
+                            ),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -422,14 +538,14 @@ class _ResultScreenState extends State<ResultScreen> {
                 // Main Score Card
                 Builder(
                   builder: (cardContext) {
-                    final verdict = _performanceVerdict(scorePercentage);
+                    final verdict = _performanceVerdict(scorePercentage, language);
                     final verdictColor = verdict['color'] as Color;
                     return Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: cardContext.tk.surface,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: this.context.tk.border),
+                        border: Border.all(color: tk.border),
                       ),
                       child: Column(
                         children: [
@@ -466,8 +582,13 @@ class _ResultScreenState extends State<ResultScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Copy Result Summary',
+                                tooltip: language.text(
+                                  hi: 'परिणाम सारांश कॉपी करें',
+                                  en: 'Copy Result Summary',
+                                ),
                                 onPressed: () => _copyScoreSummary(
+                                  language: language,
+                                  displayTitle: displayTitle,
                                   obtainedMarks: obtainedMarks,
                                   totalMarks: totalMarks,
                                   scorePercentage: scorePercentage,
@@ -487,9 +608,9 @@ class _ResultScreenState extends State<ResultScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'आपका स्कोर / Your Score',
+                            language.text(hi: 'आपका स्कोर', en: 'Your Score'),
                             style: TextStyle(
-                              color: this.context.tk.textSecondary,
+                              color: tk.textSecondary,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -506,7 +627,7 @@ class _ResultScreenState extends State<ResultScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${scorePercentage.toStringAsFixed(1)}% Score',
+                            '${scorePercentage.toStringAsFixed(1)}% ${language.text(hi: 'अंक', en: 'Score')}',
                             style: TextStyle(
                               color: orange,
                               fontSize: 17,
@@ -519,9 +640,8 @@ class _ResultScreenState extends State<ResultScreen> {
                             child: LinearProgressIndicator(
                               value: scoreProgress,
                               minHeight: 9,
-                              backgroundColor: this.context.tk.border,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(orange),
+                              backgroundColor: tk.border,
+                              valueColor: AlwaysStoppedAnimation<Color>(orange),
                             ),
                           ),
                           const SizedBox(height: 13),
@@ -529,9 +649,9 @@ class _ResultScreenState extends State<ResultScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Accuracy / शुद्धता',
+                                language.text(hi: 'शुद्धता', en: 'Accuracy'),
                                 style: TextStyle(
-                                  color: this.context.tk.textSecondary,
+                                  color: tk.textSecondary,
                                   fontSize: 13,
                                 ),
                               ),
@@ -554,7 +674,7 @@ class _ResultScreenState extends State<ResultScreen> {
                 const SizedBox(height: 20),
 
                 Text(
-                  'Answer Analysis / उत्तर विश्लेषण',
+                  language.text(hi: 'उत्तर विश्लेषण', en: 'Answer Analysis'),
                   style: TextStyle(
                     color: navy,
                     fontSize: 16,
@@ -573,17 +693,17 @@ class _ResultScreenState extends State<ResultScreen> {
                           if (correct > 0)
                             Expanded(
                               flex: correct,
-                              child: Container(color: this.context.tk.success),
+                              child: Container(color: tk.success),
                             ),
                           if (wrong > 0)
                             Expanded(
                               flex: wrong,
-                              child: Container(color: this.context.tk.error),
+                              child: Container(color: tk.error),
                             ),
                           if (unanswered > 0)
                             Expanded(
                               flex: unanswered,
-                              child: Container(color: this.context.tk.warning),
+                              child: Container(color: tk.warning),
                             ),
                         ],
                       ),
@@ -596,15 +716,15 @@ class _ResultScreenState extends State<ResultScreen> {
                 Row(
                   children: [
                     resultCard(
-                      'Correct / सही',
+                      language.text(hi: 'सही', en: 'Correct'),
                       '$correct',
-                      this.context.tk.success,
+                      tk.success,
                       Icons.check_circle_rounded,
                     ),
                     resultCard(
-                      'Wrong / गलत',
+                      language.text(hi: 'गलत', en: 'Wrong'),
                       '$wrong',
-                      this.context.tk.error,
+                      tk.error,
                       Icons.cancel_rounded,
                     ),
                   ],
@@ -612,13 +732,13 @@ class _ResultScreenState extends State<ResultScreen> {
                 Row(
                   children: [
                     resultCard(
-                      'Skipped / छोड़े',
+                      language.text(hi: 'छोड़े गए', en: 'Skipped'),
                       '$unanswered',
-                      this.context.tk.warning,
+                      tk.warning,
                       Icons.help_outline_rounded,
                     ),
                     resultCard(
-                      'Attempted / किए',
+                      language.text(hi: 'हल किए', en: 'Attempted'),
                       '$attempted',
                       navy,
                       Icons.edit_note_rounded,
@@ -635,23 +755,32 @@ class _ResultScreenState extends State<ResultScreen> {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: context.tk.surface,
+                    color: tk.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: this.context.tk.border),
+                    border: Border.all(color: tk.border),
                   ),
                   child: Column(
                     children: [
-                      resultRow('Total Questions / कुल प्रश्न', '$totalQuestions'),
-                      resultRow('Time Taken / लगा समय', formatTime(timeTaken)),
                       resultRow(
-                        'Avg Time / Question',
+                        language.text(hi: 'कुल प्रश्न', en: 'Total Questions'),
+                        '$totalQuestions',
+                      ),
+                      resultRow(
+                        language.text(hi: 'लगा समय', en: 'Time Taken'),
+                        formatTime(timeTaken),
+                      ),
+                      resultRow(
+                        language.text(
+                          hi: 'औसत समय / प्रश्न',
+                          en: 'Avg Time / Question',
+                        ),
                         totalQuestions > 0
                             ? '${(timeTaken / totalQuestions).toStringAsFixed(1)}s'
                             : '—',
                       ),
                       resultRow(
-                        'Submission Status / स्थिति',
-                        result['status'].toString(),
+                        language.text(hi: 'सबमिशन स्थिति', en: 'Submission Status'),
+                        statusText,
                         last: true,
                       ),
                     ],
@@ -670,15 +799,15 @@ class _ResultScreenState extends State<ResultScreen> {
                         MaterialPageRoute(
                           builder: (context) => AnswerReviewScreen(
                             attemptId: widget.attemptId,
-                            testTitle: widget.testTitle,
+                            testTitle: displayTitle,
                           ),
                         ),
                       );
                     },
-                    icon: Icon(Icons.fact_check_rounded),
+                    icon: const Icon(Icons.fact_check_rounded),
                     label: Text(
-                      'Review Answers / उत्तर देखें',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      language.text(hi: 'उत्तर देखें', en: 'Review Answers'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: navy,
@@ -689,6 +818,32 @@ class _ResultScreenState extends State<ResultScreen> {
                     ),
                   ),
                 ),
+
+                if (testMeta != null) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          _reattemptTest(testMeta, displayTitle, language),
+                      icon: const Icon(Icons.replay_rounded, size: 20),
+                      label: Text(
+                        language.text(
+                          hi: 'यह टेस्ट फिर से दें',
+                          en: 'Re-attempt Test',
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: orange,
+                        side: BorderSide(color: orange.withValues(alpha: 0.65)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 10),
 
@@ -706,8 +861,8 @@ class _ResultScreenState extends State<ResultScreen> {
                           );
                         },
                         icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                        label: const Text(
-                          'Revise / रिवीजन',
+                        label: Text(
+                          language.text(hi: 'रिवीजन', en: 'Revise'),
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: OutlinedButton.styleFrom(
@@ -734,15 +889,13 @@ class _ResultScreenState extends State<ResultScreen> {
                           );
                         },
                         icon: const Icon(Icons.insights_rounded, size: 18),
-                        label: const Text(
-                          'Analytics / ग्राफ',
+                        label: Text(
+                          language.text(hi: 'विश्लेषण', en: 'Analytics'),
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: navy,
-                          side: BorderSide(
-                            color: this.context.tk.border,
-                          ),
+                          side: BorderSide(color: tk.border),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(13),
@@ -764,10 +917,10 @@ class _ResultScreenState extends State<ResultScreen> {
                         (route) => route.isFirst,
                       );
                     },
-                    icon: Icon(Icons.home_rounded),
+                    icon: const Icon(Icons.home_rounded),
                     label: Text(
-                      'Back to Home / होम पर जाएँ',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      language.text(hi: 'होम पर जाएँ', en: 'Back to Home'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: navy,

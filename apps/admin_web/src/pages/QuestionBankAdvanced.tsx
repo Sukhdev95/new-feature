@@ -607,13 +607,18 @@ export default function QuestionBankAdvanced({
   }, [testId, subjectId, topicId, reviewMode, selectedBankTestId])
 
   useEffect(() => {
-    // Global Question Bank में Category और Test चुने बिना पूरी Database List न खींचें।
-    if (!reviewMode && !testId && !importOnly && !selectedBankTestId) {
-      setQuestions([])
-      setSelectedIds([])
-      return
-    }
-    void loadQuestions()
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      // Global Question Bank में Category और Test चुने बिना पूरी Database List न खींचें।
+      if (!reviewMode && !testId && !importOnly && !selectedBankTestId) {
+        setQuestions([])
+        setSelectedIds([])
+        return
+      }
+      void loadQuestions()
+    })
+    return () => { active = false }
   }, [loadQuestions, reviewMode, testId, importOnly, selectedBankTestId])
 
   // ---------------------------------------------------
@@ -1560,7 +1565,11 @@ export default function QuestionBankAdvanced({
 
   // Search या Filter बदलते ही पहली Page पर लौटें।
   useEffect(() => {
-    setCurrentPage(1)
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) setCurrentPage(1)
+    })
+    return () => { active = false }
   }, [search, reviewFilter, originFilter, reviewSubjectId, reviewTopicId, testId, selectedBankTestId])
 
   const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / QUESTIONS_PER_PAGE))

@@ -409,10 +409,14 @@ export default function App() {
 
   // Admin Dashboard खुलने पर Statistics और Recent Activity Load करें
   useEffect(() => {
-    if (admin) {
-      loadStats()
-      loadRecentActivity()
-    }
+    if (!admin) return
+    let active = true
+    Promise.resolve().then(() => {
+      if (!active) return
+      void loadStats()
+      void loadRecentActivity()
+    })
+    return () => { active = false }
   }, [admin])
 
   async function handleLogout() {

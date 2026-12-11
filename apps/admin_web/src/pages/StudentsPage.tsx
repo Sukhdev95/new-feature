@@ -103,7 +103,11 @@ export default function StudentsPage() {
   }
 
   useEffect(() => {
-    loadStudents()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void loadStudents()
+    })
+    return () => { active = false }
   }, [])
 
   // चुने हुए Student के Test Attempts की मौजूदा Query सुरक्षित रखें

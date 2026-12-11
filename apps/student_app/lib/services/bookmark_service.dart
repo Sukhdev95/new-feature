@@ -4,7 +4,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class BookmarkService {
   final _supabase = Supabase.instance.client;
 
-  // Logged-in Student की Saved Question IDs प्राप्त करें।
+  // Logged-in Student की सभी Saved Question IDs प्राप्त करें।
+  Future<Set<String>> getBookmarkedQuestionIds() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return {};
+
+    final response = await _supabase
+        .from('saved_questions')
+        .select('question_id')
+        .eq('user_id', user.id);
+
+    return response.map<String>((item) => item['question_id'].toString()).toSet();
+  }
+
+  // Logged-in Student की चुनी हुई Question IDs में से Saved IDs प्राप्त करें।
   Future<Set<String>> getSavedQuestionIds(List<String> questionIds) async {
     final user = _supabase.auth.currentUser;
     if (user == null || questionIds.isEmpty) return {};
@@ -16,6 +29,18 @@ class BookmarkService {
         .inFilter('question_id', questionIds);
 
     return response.map<String>((item) => item['question_id'].toString()).toSet();
+  }
+
+  // किसी एक Question को Bookmark में Save करें।
+  Future<void> saveBookmark(String questionId) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Please login first.');
+
+    await _supabase.from('saved_questions').upsert(
+      {'user_id': user.id, 'question_id': questionId},
+      onConflict: 'user_id,question_id',
+      ignoreDuplicates: true,
+    );
   }
 
   // Question को Save या Unsave करें।

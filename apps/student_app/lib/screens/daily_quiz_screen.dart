@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
 import '../services/language_service.dart';
+import 'answer_review_screen.dart';
 import 'result_screen.dart';
 import 'test_instructions_screen.dart';
 
@@ -46,9 +47,9 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     final response = await supabase
         .from('tests')
         .select(
-          'id, title, description, duration_minutes, total_questions, '
-          'total_marks, negative_marking, negative_marks, test_type, '
-          'original_exam_name, created_at',
+          'id, title, title_hi, title_en, description, duration_minutes, '
+          'total_questions, total_marks, negative_marking, negative_marks, '
+          'test_type, original_exam_name, created_at',
         )
         .eq('is_published', true)
         .eq('test_type', 'daily_quiz')
@@ -100,18 +101,30 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     return quiz['original_exam_name']?.toString() ?? '';
   }
 
+  String _quizTitle(Map<String, dynamic> quiz, LanguageService language) {
+    final hi = quiz['title_hi']?.toString().trim() ?? '';
+    final en = quiz['title_en']?.toString().trim() ?? '';
+    final fallback = quiz['title']?.toString().trim() ?? 'Daily Quiz';
+    if (language.isHindi) {
+      return hi.isNotEmpty ? hi : (fallback.isNotEmpty ? fallback : en);
+    }
+    return en.isNotEmpty ? en : (fallback.isNotEmpty ? fallback : hi);
+  }
+
   // Instructions से वापस आने पर Quiz list और latest Attempt status दोबारा Load करें।
   Future<void> _openInstructions(
     Map<String, dynamic> quiz,
-    dynamic language,
+    LanguageService language,
   ) async {
     final examName = _examName(quiz);
+    final title = _quizTitle(quiz, language);
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => TestInstructionsScreen(
           testId: quiz['id'].toString(),
-          testTitle: quiz['title']?.toString() ?? 'Daily Quiz',
+          testTitle: title,
+          testTitleEnglish: quiz['title_en']?.toString() ?? '',
           examName: examName.isEmpty
               ? language.text(hi: 'दैनिक क्विज', en: 'Daily Quiz')
               : examName,
@@ -131,13 +144,33 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     setState(() => dailyQuizFuture = _loadDailyQuizzes());
   }
 
-  void _openResult(Map<String, dynamic> quiz, Map<String, dynamic> attempt) {
+  void _openResult(
+    Map<String, dynamic> quiz,
+    Map<String, dynamic> attempt,
+    LanguageService language,
+  ) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ResultScreen(
           attemptId: attempt['id'].toString(),
-          testTitle: quiz['title']?.toString() ?? 'Daily Quiz',
+          testTitle: _quizTitle(quiz, language),
+        ),
+      ),
+    );
+  }
+
+  void _openReview(
+    Map<String, dynamic> quiz,
+    Map<String, dynamic> attempt,
+    LanguageService language,
+  ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AnswerReviewScreen(
+          attemptId: attempt['id'].toString(),
+          testTitle: _quizTitle(quiz, language),
         ),
       ),
     );
@@ -242,6 +275,8 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
 
             final searchableText = [
               quiz['title'],
+              quiz['title_hi'],
+              quiz['title_en'],
               quiz['description'],
               _examName(quiz),
             ].whereType<Object>().join(' ').toLowerCase();
@@ -533,13 +568,29 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                             ),
                             const SizedBox(width: 11),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(quiz['title']?.toString() ?? 'Daily Quiz', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: this.context.tk.textPrimary, fontSize: 15, fontWeight: FontWeight.w800)),
-                                  if (examName.isNotEmpty) Text(examName, style: TextStyle(color: this.context.tk.textSecondary, fontSize: 11)),
-                                ],
-                              ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _quizTitle(quiz, language),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: this.context.tk.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (examName.isNotEmpty)
+                                      Text(
+                                        examName,
+                                        style: TextStyle(
+                                          color: this.context.tk.textSecondary,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                             ),
                             const SizedBox(width: 8),
                             Text(done ? language.text(hi: 'पूरा हुआ', en: 'Completed') : language.text(hi: 'नया', en: 'New'), style: TextStyle(color: done ? this.context.tk.success : navy, fontSize: 10, fontWeight: FontWeight.w800)),
@@ -569,43 +620,71 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: done
-                              ? Row(
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () =>
-                                            _openResult(quiz, attempt),
-                                        icon: const Icon(
-                                          Icons.analytics_outlined,
-                                          size: 18,
-                                        ),
-                                        label: Text(
-                                          language.text(
-                                            hi: 'परिणाम देखें',
-                                            en: 'View Result',
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: () => _openResult(
+                                              quiz,
+                                              attempt,
+                                              language,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.analytics_outlined,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              language.text(
+                                                hi: 'परिणाम',
+                                                en: 'Result',
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: () => _openReview(
+                                              quiz,
+                                              attempt,
+                                              language,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.fact_check_outlined,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              language.text(
+                                                hi: 'उत्तर देखें',
+                                                en: 'Review',
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    ElevatedButton.icon(
+                                      onPressed: () =>
+                                          _openInstructions(quiz, language),
+                                      icon: const Icon(
+                                        Icons.replay_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        language.text(
+                                          hi: 'फिर से दें',
+                                          en: 'Re-attempt Quiz',
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: ElevatedButton.icon(
-                                        onPressed: () =>
-                                            _openInstructions(quiz, language),
-                                        icon: const Icon(
-                                          Icons.replay_rounded,
-                                          size: 18,
-                                        ),
-                                        label: Text(
-                                          language.text(
-                                            hi: 'फिर से दें',
-                                            en: 'Re-attempt',
-                                          ),
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: orange,
-                                          foregroundColor: Colors.white,
-                                        ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: orange,
+                                        foregroundColor: Colors.white,
                                       ),
                                     ),
                                   ],
