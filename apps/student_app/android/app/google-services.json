@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1014679304383",
+    "project_id": "testkosh-app",
+    "storage_bucket": "testkosh-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1014679304383:android:15f96337707a9ccbbbae0a",
+        "android_client_info": {
+          "package_name": "in.testkosh.testkosh"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCichEfP-s5uJg5-W50se56jFDANyHS5DE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
