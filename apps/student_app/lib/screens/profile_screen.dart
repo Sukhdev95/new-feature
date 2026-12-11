@@ -80,7 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final metaPriority = user.userMetadata?['profile_meta_priority'] == true;
       final merged = <String, dynamic>{
         ..._metadataProfile(user),
-        if (response != null) ...response,
+        ...?response,
         if (metaPriority) ..._metadataProfile(user),
       };
       // यदि पहले auth metadata से update हुआ है तो उसे भी सुरक्षित रखें
@@ -125,8 +125,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final metaPriority = user.userMetadata?['profile_meta_priority'] == true;
       final merged = <String, dynamic>{
         ..._metadataProfile(user),
-        if (_cachedProfile != null) ..._cachedProfile!,
-        if (response != null) ...response,
+        ...?_cachedProfile,
+        ...?response,
         if (metaPriority) ..._metadataProfile(user),
       };
       setState(() {

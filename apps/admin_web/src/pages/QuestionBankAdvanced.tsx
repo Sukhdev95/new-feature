@@ -12,7 +12,6 @@ import {
   Check,
   Ban,
   Clock,
-  ClipboardCheck,
   Plus,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -1653,13 +1652,6 @@ export default function QuestionBankAdvanced({
     item => item.review_status === 'rejected',
   ).length
 
-  const averageQuality = questions.length
-    ? Math.round(
-        questions.reduce((total, item) => total + item.quality_score, 0) /
-        questions.length,
-      )
-    : 0
-
   const allFilteredSelected =
     pageQuestions.length > 0 &&
     pageQuestions.every(item => selectedIds.includes(item.id))
@@ -1784,7 +1776,7 @@ export default function QuestionBankAdvanced({
         <div>
           {reviewMode && <span className="q-review-queue-kicker">TESTKOSH · QUALITY CONTROL</span>}
           <h3>
-            {reviewMode ? 'Question Review Queue' : testId ? 'Question Management' : selectedBankTestId ? (bankTests.find(item => item.id === selectedBankTestId)?.title_hi || bankTests.find(item => item.id === selectedBankTestId)?.title || 'Question Bank') : 'Advanced Question Bank & Quality Control'}
+            {reviewMode ? 'Question Review Queue' : testId ? 'Question Management' : selectedBankTestId ? (bankTests.find(item => item.id === selectedBankTestId)?.title_hi || bankTests.find(item => item.id === selectedBankTestId)?.title || 'Question Bank') : 'Question Bank'}
           </h3>
           {!reviewMode && selectedBankTestId && (
             <button type="button" className="q-advanced-btn" onClick={() => { setSelectedBankTestId(null); setBankTestSubjectId(''); setBankTestTopicId(''); setSelectedIds([]); setSearch('') }}>← Back to {bankCategory === 'pyq' ? 'PYQ Papers' : bankCategory === 'mcq' ? 'MCQ Practice' : bankCategory === 'subject_topic' ? 'Subject Based Topic Tests' : bankCategory === 'current_affairs' ? 'Current Affairs' : 'Daily Quiz'}</button>
@@ -1792,7 +1784,7 @@ export default function QuestionBankAdvanced({
           <p>
             {reviewMode
               ? 'हर Question को विश्वसनीय स्रोत से जाँचें, सही उत्तर Verify करें और फिर Approval दें।'
-              : testId ? 'इस Test में Questions जोड़ें, जाँचें और व्यवस्थित करें।' : 'CSV Import, Duplicate Detection, Quality Score और Admin Review'}
+              : testId ? 'इस Test में Questions जोड़ें, जाँचें और व्यवस्थित करें।' : 'CSV Import, Duplicate Detection और Admin Review'}
           </p>
           {reviewMode && (
             <div className="q-review-queue-meta">
@@ -1863,11 +1855,6 @@ export default function QuestionBankAdvanced({
         <div className="q-quality-card">
           <span><Ban size={16} /> Rejected</span>
           <strong>{rejectedCount}</strong>
-        </div>
-
-        <div className="q-quality-card">
-          <span><ClipboardCheck size={16} /> Average Quality</span>
-          <strong>{averageQuality}/100</strong>
         </div>
       </div>}
 
@@ -2125,9 +2112,8 @@ export default function QuestionBankAdvanced({
       {/* Footer Information */}
       <div className="q-quality-disclaimer">
         <ShieldAlert size={16} />
-        Quality Score केवल Completeness और Format का संकेत है। वास्तविक तथ्यों की जाँच
-        Admin को विश्वसनीय स्रोत से करनी होगी। Approved होने का अर्थ Fact Verification
-        तभी है जब Admin ने Source और Answer की जाँच की हो।
+        वास्तविक तथ्यों की जाँच Admin को विश्वसनीय स्रोत से करनी होगी। Approved होने का अर्थ
+        Fact Verification तभी है जब Admin ने Source और Answer की जाँच की हो।
       </div>
 
       {/* Manual Question Entry Form */}

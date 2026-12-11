@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Eye } from 'lucide-react'
 import type { Question } from './questionBank.types'
 
@@ -25,8 +26,75 @@ export default function QuestionBankTable({
   selectedIds, importing, reviewing, reviewSubjectNameMap, reviewTopicNameMap,
   onToggleSelectAll, onToggleSelection, onClearSearch, onEdit, onPreview,
 }: Props) {
+  const topScrollRef = useRef<HTMLDivElement | null>(null)
+  const tableWrapRef = useRef<HTMLDivElement | null>(null)
+  const tableRef = useRef<HTMLTableElement | null>(null)
+  const syncingRef = useRef<'top' | 'bottom' | null>(null)
+  const [tableScrollWidth, setTableScrollWidth] = useState(0)
+  const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false)
+
+  useEffect(() => {
+    const wrap = tableWrapRef.current
+    const table = tableRef.current
+    if (!wrap || !table) {
+      setHasHorizontalOverflow(false)
+      setTableScrollWidth(0)
+      return
+    }
+
+    const measure = () => {
+      const sw = table.scrollWidth
+      setTableScrollWidth(sw)
+      setHasHorizontalOverflow(sw > wrap.clientWidth + 2)
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(wrap)
+    observer.observe(table)
+    return () => observer.disconnect()
+  }, [questions, loading, reviewMode])
+
+  function handleTopScroll() {
+    if (syncingRef.current === 'bottom') {
+      syncingRef.current = null
+      return
+    }
+    if (topScrollRef.current && tableWrapRef.current) {
+      syncingRef.current = 'top'
+      tableWrapRef.current.scrollLeft = topScrollRef.current.scrollLeft
+    }
+  }
+
+  function handleTableScroll() {
+    if (syncingRef.current === 'top') {
+      syncingRef.current = null
+      return
+    }
+    if (topScrollRef.current && tableWrapRef.current) {
+      syncingRef.current = 'bottom'
+      topScrollRef.current.scrollLeft = tableWrapRef.current.scrollLeft
+    }
+  }
+
   return (
-<div className={`q-advanced-table-wrap ${reviewMode ? 'q-review-queue-table-wrap' : ''}`}>
+    <div className="q-table-scroll-container">
+      {!loading && questions.length > 0 && hasHorizontalOverflow && (
+        <div
+          ref={topScrollRef}
+          className="q-table-top-scrollbar"
+          onScroll={handleTopScroll}
+          aria-label="Horizontal table scroll"
+        >
+          <div style={{ width: tableScrollWidth, height: 1 }} />
+        </div>
+      )}
+
+      <div
+        ref={tableWrapRef}
+        onScroll={handleTableScroll}
+        className={`q-advanced-table-wrap q-table-viewport-scroll ${reviewMode ? 'q-review-queue-table-wrap' : ''}`}
+      >
         {loading ? (
           <div className="q-advanced-empty">Loading Questions...</div>
         ) : questions.length === 0 ? (
@@ -35,7 +103,7 @@ export default function QuestionBankTable({
             {search && <button type="button" onClick={() => onClearSearch()}>Clear Search</button>}
           </div>
         ) : (
-          <table className="q-advanced-table">
+          <table ref={tableRef} className="q-advanced-table">
             <thead>
               <tr>
                 <th>
@@ -51,15 +119,14 @@ export default function QuestionBankTable({
                 {reviewMode && <th>Subject / Topic</th>}
                 <th>Origin</th>
                 <th>Marks</th>
-                <th>Quality</th>
                 <th>Review</th>
                 <th>Status</th>
                 <th>{reviewMode ? 'Action' : 'Preview'}</th>
               </tr>
             </thead>
 
-            <tbody>             
-               {questions.map(
+            <tbody>
+              {questions.map(
                 (question, index) => (
                 <tr key={question.id}>
                   <td>
@@ -118,26 +185,6 @@ export default function QuestionBankTable({
                   </td>
 
                   <td>
-                    <span
-                      className={
-                        question.quality_score >= 80
-                          ? 'q-quality-high'
-                          : question.quality_score >= 50
-                            ? 'q-quality-medium'
-                            : 'q-quality-low'
-                      }
-                    >
-                      {question.quality_score}/100
-                    </span>
-
-                    {question.quality_issues.length > 0 && (
-                      <small className="q-table-subtext">
-                        {question.quality_issues.length} Issues
-                      </small>
-                    )}
-                  </td>
-
-                  <td>
                     <span className={`q-review-tag q-review-${question.review_status}`}>
                       {question.review_status === 'pending'
                         ? 'Pending'
@@ -184,5 +231,6 @@ export default function QuestionBankTable({
           </table>
         )}
       </div>
+    </div>
   )
 }

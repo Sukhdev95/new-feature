@@ -151,7 +151,7 @@ export default function QuestionPreview({
     <div className="q-preview-overlay">
       <div className="q-preview-modal q-quality-preview-modal">
         <div className="q-preview-heading">
-          <h3>Question Quality Review</h3>
+          <h3>Question Review</h3>
 
           <button type="button" onClick={onClose}>
             <X size={19} />
@@ -289,12 +289,10 @@ export default function QuestionPreview({
           </p>
         </div>
 
-        {/* Quality Report */}
+        {/* Review & Verification */}
         <div className="q-preview-section">
-          <h4>Automatic Quality Report</h4>
-
           <div className="q-preview-quality-score">
-            <strong>{question.quality_score}/100</strong>
+            <strong>Review Status</strong>
             <span
               className={`q-review-tag q-review-${question.review_status}`}
             >
@@ -373,16 +371,6 @@ export default function QuestionPreview({
                 : 'तीनों Checkboxes Select होने के बाद ही Approval संभव होगा।'}
             </p>
           </div>
-
-          {question.quality_issues.length > 0 ? (
-            <ul className="q-quality-issue-list">
-              {question.quality_issues.map((issue, index) => (
-                <li key={`${index}-${issue}`}>{issue}</li>
-              ))}
-            </ul>
-          ) : (
-            <p>Automatic Completeness Check में कोई Issue नहीं मिला।</p>
-          )}
 
           {question.review_note && (
             <p>
