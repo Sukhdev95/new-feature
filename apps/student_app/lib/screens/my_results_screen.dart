@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
 import '../services/language_service.dart';
+import 'answer_review_screen.dart';
 import 'result_screen.dart';
 
 // Student के सभी Submitted Attempts की History
@@ -135,7 +136,9 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
 
       return {
         ...attempt,
-        'test_title': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'test_title': test?['title'] ?? test?['title_hi'] ?? test?['title_en'] ?? 'Test',
+        'test_title_hi': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'test_title_en': test?['title_en'] ?? test?['title'] ?? test?['title_hi'] ?? 'Test',
         'test_type': test?['test_type']?.toString() ?? '',
         'exam_name': examName,
         'attempt_number': attemptNumber,
@@ -193,17 +196,20 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appLanguage = LanguageService.of(context);
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
-              title: Text('मेरे परिणाम / My Results'),
+              title: Text(
+                appLanguage.text(hi: 'मेरे परिणाम', en: 'My Results'),
+              ),
               actions: [
                 IconButton(
-                  tooltip: 'Refresh',
+                  tooltip: appLanguage.text(hi: 'रीफ्रेश करें', en: 'Refresh'),
                   onPressed: () {
                     setState(() => resultsFuture = loadResults());
                   },
-                  icon: Icon(Icons.refresh_rounded),
+                  icon: const Icon(Icons.refresh_rounded),
                 ),
               ],
             )
@@ -250,7 +256,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
           final query = searchQuery.trim().toLowerCase();
           final filteredResults = results.where((item) {
             final searchableText =
-                "${item['test_title'] ?? ''} ${item['exam_name'] ?? ''}"
+                "${item['test_title'] ?? ''} ${item['test_title_hi'] ?? ''} ${item['test_title_en'] ?? ''} ${item['exam_name'] ?? ''}"
                     .toLowerCase();
             if (query.isNotEmpty && !searchableText.contains(query)) {
               return false;
@@ -840,7 +846,14 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
       item['submitted_at'] ?? item['started_at'] ?? item['created_at'],
     );
 
-    final testTitle = item['test_title'] as String? ?? 'Test';
+    final language = LanguageService.of(context);
+    final testTitle = language.isHindi
+        ? (item['test_title_hi'] as String? ??
+            item['test_title'] as String? ??
+            'Test')
+        : (item['test_title_en'] as String? ??
+            item['test_title'] as String? ??
+            'Test');
     final examName = item['exam_name'] as String? ?? '';
     final attemptNumber = _toInt(item['attempt_number']);
 
@@ -942,15 +955,33 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
               children: [
                 Icon(
                   Icons.timer_outlined,
-                  size: 17,
+                  size: 16,
                   color: context.tk.textSecondary,
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Text(
-                  'Time: ${_formatDuration(item['time_taken_seconds'])}',
+                  _formatDuration(item['time_taken_seconds']),
                   style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => AnswerReviewScreen(
+                          attemptId: item['id'] as String,
+                          testTitle: testTitle,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.fact_check_outlined, size: 17),
+                  label: Text(
+                    language.text(hi: 'उत्तर देखें', en: 'Review'),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 TextButton.icon(
                   onPressed: () {
                     Navigator.push(
@@ -963,8 +994,10 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                       ),
                     );
                   },
-                  icon: Icon(Icons.visibility_outlined, size: 18),
-                  label: Text('View Result'),
+                  icon: const Icon(Icons.visibility_outlined, size: 17),
+                  label: Text(
+                    language.text(hi: 'परिणाम', en: 'Result'),
+                  ),
                 ),
               ],
             ),

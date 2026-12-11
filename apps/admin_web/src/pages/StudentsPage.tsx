@@ -64,6 +64,7 @@ export default function StudentsPage() {
   const [attemptLoading, setAttemptLoading] = useState(false)
   const [attemptError, setAttemptError] = useState('')
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
+  const [confirmingBlockId, setConfirmingBlockId] = useState<string | null>(null)
   const [statusNotice, setStatusNotice] = useState('')
 
   // Supabase के मौजूदा Admin RPC से Registered Students प्राप्त करें
@@ -225,8 +226,86 @@ export default function StudentsPage() {
 
   function closeStudentDetails() {
     setSelectedStudent(null)
+    setConfirmingBlockId(null)
     setAttempts([])
     setAttemptError('')
+  }
+
+  const studentStats = useMemo(() => {
+    const submitted = attempts.filter((a) => a.status === 'submitted')
+    let pctSum = 0
+    let pctCount = 0
+    let bestPct: number | null = null
+    let totalCorrect = 0
+    let totalWrong = 0
+
+    for (const a of submitted) {
+      const obtained = Number(a.obtained_marks ?? 0)
+      const total = Number(a.total_marks ?? 0)
+      if (total > 0) {
+        const pct = (obtained / total) * 100
+        pctSum += pct
+        pctCount += 1
+        if (bestPct === null || pct > bestPct) bestPct = pct
+      }
+      totalCorrect += Number(a.correct_answers ?? 0)
+      totalWrong += Number(a.wrong_answers ?? 0)
+    }
+
+    const totalAnswered = totalCorrect + totalWrong
+    return {
+      submittedCount: submitted.length,
+      avgScorePct: pctCount > 0 ? pctSum / pctCount : null,
+      bestScorePct: bestPct,
+      accuracyPct: totalAnswered > 0 ? (totalCorrect / totalAnswered) * 100 : null,
+    }
+  }, [attempts])
+
+  function exportStudentReportCSV() {
+    if (!selectedStudent || attempts.length === 0) return
+    const escapeCSV = (value: string | number) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const headers = [
+      'Student Name',
+      'Email',
+      'Mobile',
+      'Test Name',
+      'Status',
+      'Obtained Marks',
+      'Total Marks',
+      'Correct',
+      'Wrong',
+      'Unanswered',
+      'Time Taken',
+      'Submitted On',
+    ]
+    const rows = attempts.map((attempt) => [
+      selectedStudent.full_name || 'Name Not Available',
+      selectedStudent.email || '',
+      selectedStudent.mobile_number || '',
+      attempt.tests?.title || 'Test',
+      attempt.status || 'Unknown',
+      Number(attempt.obtained_marks ?? 0),
+      Number(attempt.total_marks ?? 0),
+      attempt.correct_answers ?? 0,
+      attempt.wrong_answers ?? 0,
+      attempt.unanswered_questions ?? 0,
+      formatTime(attempt.time_taken_seconds),
+      formatDate(attempt.submitted_at),
+    ])
+    const csvContent = [
+      headers.map(escapeCSV).join(','),
+      ...rows.map((row) => row.map(escapeCSV).join(',')),
+    ].join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    const safeName = (selectedStudent.full_name || 'student').replace(/[^a-z0-9]+/gi, '_').toLowerCase()
+    link.href = url
+    link.download = `TestKosh_${safeName}_Report_${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    setStatusNotice(`${selectedStudent.full_name || 'Student'} की report CSV में export हो गई।`)
   }
 
   function exportStudentsCSV() {
@@ -284,6 +363,7 @@ export default function StudentsPage() {
   async function toggleAccountStatus(student: Student) {
     const nextStatus: 'active' | 'blocked' =
       student.account_status === 'blocked' ? 'active' : 'blocked'
+    setConfirmingBlockId(null)
     setStatusUpdatingId(student.student_id)
     setError('')
     setStatusNotice('')
@@ -686,38 +766,59 @@ export default function StudentsPage() {
               <p>इस Student की registration details और test history</p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="students-close-button"
-                disabled={statusUpdatingId === selectedStudent.student_id}
-                onClick={() => void toggleAccountStatus(selectedStudent)}
-                style={{
-                  background:
-                    selectedStudent.account_status === 'blocked'
-                      ? 'var(--tk-success-bg)'
-                      : 'var(--tk-danger-bg)',
-                  color:
-                    selectedStudent.account_status === 'blocked'
-                      ? 'var(--tk-success-text)'
-                      : 'var(--tk-danger-text)',
-                }}
-              >
-                {selectedStudent.account_status === 'blocked' ? (
-                  <>
-                    <ShieldCheck size={16} />
-                    {statusUpdatingId === selectedStudent.student_id
-                      ? 'Updating...'
-                      : 'Unblock Account'}
-                  </>
-                ) : (
-                  <>
+              {attempts.length > 0 && (
+                <button
+                  type="button"
+                  className="students-close-button"
+                  onClick={exportStudentReportCSV}
+                  style={{ background: 'var(--tk-success-bg)', color: 'var(--tk-success-text)' }}
+                >
+                  <FileSpreadsheet size={16} /> Export Report CSV
+                </button>
+              )}
+              {selectedStudent.account_status === 'blocked' ? (
+                <button
+                  type="button"
+                  className="students-close-button"
+                  disabled={statusUpdatingId === selectedStudent.student_id}
+                  onClick={() => void toggleAccountStatus(selectedStudent)}
+                  style={{ background: 'var(--tk-success-bg)', color: 'var(--tk-success-text)' }}
+                >
+                  <ShieldCheck size={16} />
+                  {statusUpdatingId === selectedStudent.student_id ? 'Updating...' : 'Unblock Account'}
+                </button>
+              ) : confirmingBlockId === selectedStudent.student_id ? (
+                <>
+                  <button
+                    type="button"
+                    className="students-close-button"
+                    disabled={statusUpdatingId === selectedStudent.student_id}
+                    onClick={() => void toggleAccountStatus(selectedStudent)}
+                    style={{ background: '#dc2626', color: '#ffffff' }}
+                  >
                     <ShieldBan size={16} />
-                    {statusUpdatingId === selectedStudent.student_id
-                      ? 'Updating...'
-                      : 'Block Account'}
-                  </>
-                )}
-              </button>
+                    {statusUpdatingId === selectedStudent.student_id ? 'Blocking...' : 'Confirm Block?'}
+                  </button>
+                  <button
+                    type="button"
+                    className="students-close-button"
+                    disabled={statusUpdatingId === selectedStudent.student_id}
+                    onClick={() => setConfirmingBlockId(null)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="students-close-button"
+                  disabled={statusUpdatingId === selectedStudent.student_id}
+                  onClick={() => setConfirmingBlockId(selectedStudent.student_id)}
+                  style={{ background: 'var(--tk-danger-bg)', color: 'var(--tk-danger-text)' }}
+                >
+                  <ShieldBan size={16} /> Block Account
+                </button>
+              )}
               <button className="students-close-button" type="button" onClick={closeStudentDetails}>
                 <X size={17} /> Close Details
               </button>
@@ -730,6 +831,15 @@ export default function StudentsPage() {
             <div><span><CalendarDays size={14} /> Registration Date</span><strong>{formatDate(selectedStudent.registered_at)}</strong></div>
             <div><span><ClipboardList size={14} /> Total Attempts</span><strong>{Number(selectedStudent.total_attempts ?? 0)}</strong></div>
           </div>
+
+          {!attemptLoading && studentStats.submittedCount > 0 && (
+            <div className="students-profile-grid" style={{ marginTop: 12 }}>
+              <div><span>Submitted Tests</span><strong>{studentStats.submittedCount}</strong></div>
+              <div><span>Average Score</span><strong>{studentStats.avgScorePct !== null ? `${studentStats.avgScorePct.toFixed(1)}%` : '—'}</strong></div>
+              <div><span>Best Score</span><strong>{studentStats.bestScorePct !== null ? `${studentStats.bestScorePct.toFixed(1)}%` : '—'}</strong></div>
+              <div><span>Overall Accuracy</span><strong>{studentStats.accuracyPct !== null ? `${studentStats.accuracyPct.toFixed(1)}%` : '—'}</strong></div>
+            </div>
+          )}
 
           <div className="students-attempt-heading">
             <div>

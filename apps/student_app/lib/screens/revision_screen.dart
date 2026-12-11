@@ -21,6 +21,7 @@ class _RevisionScreenState extends State<RevisionScreen> {
   String selectedFilter = 'all';
   String? selectedSubjectId;
   String? selectedTopicId;
+  double _fontScale = 1.0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -87,6 +88,24 @@ class _RevisionScreenState extends State<RevisionScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: language.text(hi: 'अक्षर छोटे करें', en: 'Decrease font size'),
+            onPressed: _fontScale <= 0.85
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale - 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_decrease_rounded, size: 20),
+          ),
+          IconButton(
+            tooltip: language.text(hi: 'अक्षर बड़े करें', en: 'Increase font size'),
+            onPressed: _fontScale >= 1.35
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale + 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_increase_rounded, size: 20),
+          ),
+          IconButton(
             tooltip: language.text(hi: 'सेव प्रश्न', en: 'Saved Questions'),
             onPressed: () {
               Navigator.push(
@@ -96,12 +115,12 @@ class _RevisionScreenState extends State<RevisionScreen> {
                 ),
               );
             },
-            icon: Icon(Icons.bookmarks_outlined),
+            icon: const Icon(Icons.bookmarks_outlined),
           ),
           IconButton(
             tooltip: language.text(hi: 'Refresh', en: 'Refresh'),
             onPressed: _reload,
-            icon: Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
@@ -207,6 +226,32 @@ class _RevisionScreenState extends State<RevisionScreen> {
                         ),
                       ),
                     ),
+                    if (selectedFilter != 'all' ||
+                        selectedSubjectId != null ||
+                        selectedTopicId != null ||
+                        _searchController.text.trim().isNotEmpty)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            selectedFilter = 'all';
+                            selectedSubjectId = null;
+                            selectedTopicId = null;
+                            revisionFuture = loadRevision();
+                          });
+                        },
+                        child: Text(
+                          language.text(hi: 'फ़िल्टर साफ करें', en: 'Reset'),
+                          style: TextStyle(
+                            color: this.context.tk.error,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     Text(
                       '${visibleItems.length} ${language.text(hi: 'प्रश्न', en: 'questions')}',
                       style: TextStyle(
@@ -227,6 +272,7 @@ class _RevisionScreenState extends State<RevisionScreen> {
                       question: entry.value,
                       index: entry.key + 1,
                       isHindi: isHindi,
+                      fontScale: _fontScale,
                       onSubmit: _recordAnswer,
                     );
                   }),
@@ -583,6 +629,7 @@ class _RevisionQuestionCard extends StatefulWidget {
   final Map<String, dynamic> question;
   final int index;
   final bool isHindi;
+  final double fontScale;
   final Future<Map<String, dynamic>> Function(String, String) onSubmit;
 
   const _RevisionQuestionCard({
@@ -590,6 +637,7 @@ class _RevisionQuestionCard extends StatefulWidget {
     required this.question,
     required this.index,
     required this.isHindi,
+    this.fontScale = 1.0,
     required this.onSubmit,
   });
 
@@ -717,7 +765,7 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
             questionText,
             style: TextStyle(
               color: this.context.tk.textPrimary,
-              fontSize: 14,
+              fontSize: 14 * widget.fontScale,
               height: 1.5,
               fontWeight: FontWeight.w700,
             ),
@@ -791,7 +839,7 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
                         _text(option),
                         style: TextStyle(
                           color: this.context.tk.textPrimary,
-                          fontSize: 13,
+                          fontSize: 13 * widget.fontScale,
                           height: 1.35,
                         ),
                       ),

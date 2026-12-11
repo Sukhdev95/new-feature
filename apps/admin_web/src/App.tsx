@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen, Eye, EyeOff } from 'lucide-react'
+import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen, Eye, EyeOff, History } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 // Test Management Page — इसमें Subjects, Question Bank और Review के Tools भी उपलब्ध हैं।
 const TestsPage = lazy(() => import('./pages/TestsPage'))
@@ -11,6 +11,8 @@ const StudentsPage = lazy(() => import('./pages/StudentsPage'))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 // Notifications Management Page
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+// Question Review History Audit Page
+const QuestionReviewHistoryPage = lazy(() => import('./pages/QuestionReviewHistoryPage'))
 
 // Admin Dashboard के सभी मुख्य Statistics
 type Stats = {
@@ -589,6 +591,16 @@ export default function App() {
     <span>Notifications</span>
   </button>
 
+  <button
+    className={`menu-item ${selectedPage === 'review-history' ? 'active' : ''}`}
+    title="Review History"
+    aria-label="Review History"
+    onClick={() => setSelectedPage('review-history')}
+  >
+    <History size={19} />
+    <span>Review History</span>
+  </button>
+
   {/* Logout */}
   <button className="logout-button" onClick={handleLogout}>
     <LogOut size={18} />
@@ -610,6 +622,8 @@ export default function App() {
                   ? 'Analytics & Reports'
               : selectedPage === 'notifications'
                   ? 'Notifications Management'
+              : selectedPage === 'review-history'
+                  ? 'Question Review History'
               : 'Dashboard'}
             </h2>  
           <p title="TestKosh Admin Panel">Admin Panel</p>
@@ -649,6 +663,8 @@ export default function App() {
       <AnalyticsPage />
     ) : selectedPage === 'notifications' ? (
       <NotificationsPage />
+    ) : selectedPage === 'review-history' ? (
+      <QuestionReviewHistoryPage />
     ) : (
   <>
     {/* STEP 18: Professional Dashboard Overview */}
@@ -739,8 +755,20 @@ export default function App() {
           <button type="button" onClick={() => setSelectedPage('tests')}>
             <ClipboardList size={18} /> <span><strong>Manage Tests</strong><small>Test बनाएं और Publish करें</small></span>
           </button>
+          <button type="button" onClick={() => setSelectedPage('subjects')}>
+            <BookOpen size={18} /> <span><strong>Subjects & Topics</strong><small>विषय और टॉपिक व्यवस्थित करें</small></span>
+          </button>
+          <button type="button" onClick={() => setSelectedPage('students')}>
+            <Users size={18} /> <span><strong>Students</strong><small>विद्यार्थी रिपोर्ट और अकाउंट देखें</small></span>
+          </button>
+          <button type="button" onClick={() => setSelectedPage('analytics')}>
+            <TrendingUp size={18} /> <span><strong>Analytics & CSV</strong><small>स्कोर और लीडरबोर्ड एक्सपोर्ट करें</small></span>
+          </button>
           <button type="button" onClick={() => setSelectedPage('notifications')}>
             <Bell size={18} /> <span><strong>Notifications</strong><small>Student announcements भेजें</small></span>
+          </button>
+          <button type="button" onClick={() => setSelectedPage('review-history')}>
+            <History size={18} /> <span><strong>Review History</strong><small>Question verification ऑडिट देखें</small></span>
           </button>
         </div>
       </div>
@@ -758,13 +786,23 @@ export default function App() {
           <strong>{stats.pendingReviews.toLocaleString('en-IN')}</strong>
           <span>Pending Reviews</span>
         </div>
-        <button
-          type="button"
-          className="dashboard-review-button"
-          onClick={() => setSelectedPage('tests')}
-        >
-          Review Questions <span aria-hidden="true">→</span>
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="dashboard-review-button"
+            onClick={() => setSelectedPage('tests')}
+          >
+            Review Questions <span aria-hidden="true">→</span>
+          </button>
+          <button
+            type="button"
+            className="dashboard-review-button"
+            onClick={() => setSelectedPage('review-history')}
+            style={{ background: 'var(--admin-surface-soft)', color: 'var(--admin-heading)', border: '1px solid var(--admin-border)' }}
+          >
+            Audit History
+          </button>
+        </div>
       </div>
     </section>
 
