@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'testkosh_theme.dart';
 
 import 'auth_screen.dart';
-import 'revision_screen.dart';
 import 'saved_questions_screen.dart';
 import '../services/fcm_service.dart';
 // App की भाषा प्राप्त करने और बदलने की Service
@@ -26,8 +26,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Supabase Database से कनेक्शन
   final supabase = Supabase.instance.client;
 
-  // Student की Profile जानकारी लाने के लिए Future
+  // Student की Profile जानकारी लाने के लिए Future और Local Cache
   late Future<Map<String, dynamic>?> profileFuture;
+  Map<String, dynamic>? _cachedProfile;
+
+  bool _isNetworkError(Object error) {
+    if (error is TimeoutException || error is AuthRetryableFetchException) {
+      return true;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('socketexception') ||
+        text.contains('clientexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection refused') ||
+        text.contains('connection reset') ||
+        text.contains('connection closed') ||
+        text.contains('timed out') ||
+        text.contains('no address associated');
+  }
+
+  Map<String, dynamic> _metadataProfile(User user) {
+    return {
+      'id': user.id,
+      'full_name': user.userMetadata?['full_name'],
+      'mobile_number': user.userMetadata?['mobile_number'],
+    };
+  }
 
   @override
   void initState() {
@@ -44,21 +69,87 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // अगर कोई User Login नहीं है तो null लौटाएँ
     if (user == null) return null;
 
-    final response = await supabase
-        .from('profiles')
-        .select()
-        .eq('id', user.id)
-        .maybeSingle();
+    try {
+      final response = await supabase
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 8));
 
-    return response;
+      final metaPriority = user.userMetadata?['profile_meta_priority'] == true;
+      final merged = <String, dynamic>{
+        ..._metadataProfile(user),
+        if (response != null) ...response,
+        if (metaPriority) ..._metadataProfile(user),
+      };
+      // यदि पहले auth metadata से update हुआ है तो उसे भी सुरक्षित रखें
+      final metaName = user.userMetadata?['full_name']?.toString().trim();
+      final dbName = merged['full_name']?.toString().trim();
+      if ((dbName == null || dbName.isEmpty) &&
+          metaName != null &&
+          metaName.isNotEmpty) {
+        merged['full_name'] = metaName;
+      }
+      final metaMobile = user.userMetadata?['mobile_number']?.toString().trim();
+      final dbMobile = merged['mobile_number']?.toString().trim();
+      if ((dbMobile == null || dbMobile.isEmpty) &&
+          metaMobile != null &&
+          metaMobile.isNotEmpty) {
+        merged['mobile_number'] = metaMobile;
+      }
+
+      _cachedProfile = merged;
+      return merged;
+    } catch (error) {
+      debugPrint('PROFILE LOAD ERROR: $error');
+      // नेटवर्क न होने पर भी cached profile या active session metadata दिखाएँ
+      if (_cachedProfile != null) return _cachedProfile;
+      final fallback = _metadataProfile(user);
+      _cachedProfile = fallback;
+      return fallback;
+    }
   }
 
-  Future<void> _refreshProfile() async {
-    final next = loadProfile();
-    setState(() {
-      profileFuture = next;
-    });
-    await next;
+  Future<void> _refreshProfile({bool silent = false}) async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+    try {
+      final response = await supabase
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      final metaPriority = user.userMetadata?['profile_meta_priority'] == true;
+      final merged = <String, dynamic>{
+        ..._metadataProfile(user),
+        if (_cachedProfile != null) ..._cachedProfile!,
+        if (response != null) ...response,
+        if (metaPriority) ..._metadataProfile(user),
+      };
+      setState(() {
+        _cachedProfile = merged;
+        profileFuture = Future.value(merged);
+      });
+    } catch (error) {
+      debugPrint('PROFILE REFRESH ERROR: $error');
+      if (!silent && mounted) {
+        final language = LanguageService.of(context);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              language.text(
+                hi: 'इंटरनेट कनेक्शन नहीं है। सहेजी गई प्रोफाइल दिखाई जा रही है।',
+                en: 'No internet connection. Showing saved profile.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _openEditProfileDialog(Map<String, dynamic>? profile) async {
@@ -79,6 +170,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     bool isSaving = false;
     String? errorText;
+    bool isOfflineError = false;
+    Map<String, dynamic>? savedValues;
+    bool savedToTable = false;
 
     final updated = await showDialog<bool>(
       context: context,
@@ -95,6 +189,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     TextField(
                       controller: nameController,
+                      enabled: !isSaving,
                       textCapitalization: TextCapitalization.words,
                       decoration: InputDecoration(
                         labelText: language.text(hi: 'पूरा नाम', en: 'Full Name'),
@@ -104,6 +199,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: mobileController,
+                      enabled: !isSaving,
                       keyboardType: TextInputType.phone,
                       decoration: InputDecoration(
                         labelText: language.text(
@@ -114,12 +210,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     if (errorText != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        errorText!,
-                        style: TextStyle(
-                          color: this.context.tk.error,
-                          fontSize: 12.5,
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: this.context.tk.errorSoft,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: this.context.tk.error.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              isOfflineError
+                                  ? Icons.wifi_off_rounded
+                                  : Icons.error_outline_rounded,
+                              color: this.context.tk.error,
+                              size: 17,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                errorText!,
+                                style: TextStyle(
+                                  color: this.context.tk.error,
+                                  fontSize: 12.5,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -143,6 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                           if (trimmedName.length < 2) {
                             setDialogState(() {
+                              isOfflineError = false;
                               errorText = language.text(
                                 hi: 'कृपया सही पूरा नाम दर्ज करें।',
                                 en: 'Please enter a valid full name.',
@@ -154,6 +281,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               (digitsOnly.length < 10 ||
                                   digitsOnly.length > 15)) {
                             setDialogState(() {
+                              isOfflineError = false;
                               errorText = language.text(
                                 hi: 'कृपया मान्य मोबाइल नंबर दर्ज करें।',
                                 en: 'Please enter a valid mobile number.',
@@ -164,40 +292,119 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                           setDialogState(() {
                             isSaving = true;
+                            isOfflineError = false;
                             errorText = null;
                           });
 
+                          final normalizedMobile =
+                              trimmedMobile.isEmpty ? null : trimmedMobile;
+                          bool savedInProfilesTable = false;
+                          bool savedInAuthMetadata = false;
+                          Object? lastError;
+
+                          // 1) पहले सीधे profiles table पर UPDATE चलाएँ (upsert से
+                          // INSERT RLS / NOT NULL constraint error आ सकता है)।
                           try {
-                            await supabase.from('profiles').upsert({
-                              'id': user.id,
-                              'full_name': trimmedName,
-                              'mobile_number':
-                                  trimmedMobile.isEmpty ? null : trimmedMobile,
-                            });
-                            try {
-                              await supabase.auth.updateUser(
-                                UserAttributes(
-                                  data: {
-                                    'full_name': trimmedName,
-                                    'mobile_number': trimmedMobile,
-                                  },
-                                ),
-                              );
-                            } catch (_) {
-                              // Profile table update succeeded even if auth metadata sync fails.
+                            final updatedRows = await supabase
+                                .from('profiles')
+                                .update({
+                                  'full_name': trimmedName,
+                                  'mobile_number': normalizedMobile,
+                                })
+                                .eq('id', user.id)
+                                .select('id')
+                                .timeout(const Duration(seconds: 10));
+
+                            if (updatedRows.isNotEmpty) {
+                              savedInProfilesTable = true;
+                            } else {
+                              // Row मौजूद न हो तो insert प्रयास करें।
+                              await supabase.from('profiles').insert({
+                                'id': user.id,
+                                'full_name': trimmedName,
+                                'mobile_number': normalizedMobile,
+                              }).timeout(const Duration(seconds: 10));
+                              savedInProfilesTable = true;
                             }
+                          } catch (error) {
+                            debugPrint('PROFILE TABLE SAVE ERROR: $error');
+                            lastError = error;
+                            if (_isNetworkError(error)) {
+                              if (!dialogContext.mounted) return;
+                              setDialogState(() {
+                                isSaving = false;
+                                isOfflineError = true;
+                                errorText = language.text(
+                                  hi: 'इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क चालू करके दोबारा प्रयास करें।',
+                                  en: 'No internet connection. Please reconnect and try again.',
+                                );
+                              });
+                              return;
+                            }
+                          }
+
+                          // 2) Auth userMetadata भी अपडेट करें (और यदि profiles table
+                          // पर student write RLS बंद हो, तो भी प्रोफाइल सुरक्षित रूप से सेव हो जाए)।
+                          try {
+                            await supabase.auth
+                                .updateUser(
+                                  UserAttributes(
+                                    data: {
+                                      'full_name': trimmedName,
+                                      'mobile_number': trimmedMobile,
+                                      'profile_meta_priority':
+                                          !savedInProfilesTable,
+                                    },
+                                  ),
+                                )
+                                .timeout(const Duration(seconds: 10));
+                            savedInAuthMetadata = true;
+                          } catch (error) {
+                            debugPrint('PROFILE AUTH METADATA ERROR: $error');
+                            lastError ??= error;
+                            if (!savedInProfilesTable &&
+                                _isNetworkError(error)) {
+                              if (!dialogContext.mounted) return;
+                              setDialogState(() {
+                                isSaving = false;
+                                isOfflineError = true;
+                                errorText = language.text(
+                                  hi: 'इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क चालू करके दोबारा प्रयास करें।',
+                                  en: 'No internet connection. Please reconnect and try again.',
+                                );
+                              });
+                              return;
+                            }
+                          }
+
+                          if (savedInProfilesTable || savedInAuthMetadata) {
+                            savedToTable = savedInProfilesTable;
+                            savedValues = {
+                              'full_name': trimmedName,
+                              'mobile_number': normalizedMobile,
+                            };
                             if (dialogContext.mounted) {
                               Navigator.pop(dialogContext, true);
                             }
-                          } catch (_) {
-                            setDialogState(() {
-                              isSaving = false;
-                              errorText = language.text(
-                                hi: 'प्रोफाइल सेव नहीं हो सकी। कृपया पुनः प्रयास करें।',
-                                en: 'Could not save profile. Please try again.',
-                              );
-                            });
+                            return;
                           }
+
+                          if (!dialogContext.mounted) return;
+                          final offline =
+                              lastError != null && _isNetworkError(lastError);
+                          setDialogState(() {
+                            isSaving = false;
+                            isOfflineError = offline;
+                            errorText = offline
+                                ? language.text(
+                                    hi: 'इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क चालू करके दोबारा प्रयास करें।',
+                                    en: 'No internet connection. Please reconnect and try again.',
+                                  )
+                                : language.text(
+                                    hi: 'प्रोफाइल सेव नहीं हो सकी। कृपया थोड़ी देर बाद प्रयास करें।',
+                                    en: 'Could not save profile. Please try again shortly.',
+                                  );
+                          });
                         },
                   child: isSaving
                       ? const SizedBox(
@@ -218,7 +425,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     mobileController.dispose();
 
     if (updated == true && mounted) {
-      await _refreshProfile();
+      if (savedValues != null) {
+        final nextProfile = <String, dynamic>{
+          ...?_cachedProfile,
+          ...savedValues!,
+        };
+        setState(() {
+          _cachedProfile = nextProfile;
+          profileFuture = Future.value(nextProfile);
+        });
+      }
+      // यदि profiles table अपडेट हुई हो तो background में server से sync करें
+      if (savedToTable) {
+        await _refreshProfile(silent: true);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -357,17 +577,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           });
 
                           try {
-                            await supabase.auth.updateUser(
-                              UserAttributes(password: newPassword),
-                            );
+                            await supabase.auth
+                                .updateUser(
+                                  UserAttributes(password: newPassword),
+                                )
+                                .timeout(const Duration(seconds: 10));
                             if (dialogContext.mounted) {
                               Navigator.pop(dialogContext, true);
                             }
                           } on AuthException catch (error) {
+                            if (!dialogContext.mounted) return;
                             final msg = error.message.toLowerCase();
                             setDialogState(() {
                               isSaving = false;
-                              if (msg.contains('same password') ||
+                              if (_isNetworkError(error)) {
+                                errorText = language.text(
+                                  hi: 'इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क चालू करके दोबारा प्रयास करें।',
+                                  en: 'No internet connection. Please reconnect and try again.',
+                                );
+                              } else if (msg.contains('same password') ||
                                   msg.contains('different from the old password')) {
                                 errorText = language.text(
                                   hi: 'नया पासवर्ड पुराने पासवर्ड से अलग होना चाहिए।',
@@ -387,11 +615,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               }
                             });
                           } catch (_) {
+                            if (!dialogContext.mounted) return;
                             setDialogState(() {
                               isSaving = false;
                               errorText = language.text(
-                                hi: 'पासवर्ड अपडेट नहीं हो पाया। कृपया इंटरनेट जांचें।',
-                                en: 'Could not update password. Please check your connection.',
+                                hi: 'इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क जांचकर दोबारा प्रयास करें।',
+                                en: 'No internet connection. Please check your network and try again.',
                               );
                             });
                           }
@@ -592,15 +821,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       future: profileFuture,
 
       builder: (context, snapshot) {
-        // Database से जानकारी आने तक Loading दिखाएँ
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        // पहली बार Database से जानकारी आने तक Loading दिखाएँ (cache हो तो flash न हो)
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            _cachedProfile == null) {
           return const Center(
             child: CircularProgressIndicator(),
           );
         }
 
-        // Database से जानकारी लाने में समस्या
-        if (snapshot.hasError) {
+        // Database से जानकारी लाने में समस्या और कोई cache भी न हो
+        if (snapshot.hasError && _cachedProfile == null && user == null) {
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -625,13 +855,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         }
 
-        // Database की जानकारी प्राप्त करना
-        final profile = snapshot.data;
+        // Database / Cached Profile की जानकारी प्राप्त करना
+        final profile = _cachedProfile ?? snapshot.data;
 
         // Database में नाम न मिलने पर चुनी हुई भाषा में Student दिखाएँ
-        final name = profile?['full_name'] ??
-            user?.userMetadata?['full_name'] ??
-            language.text(hi: 'विद्यार्थी', en: 'Student');
+        final rawName = (profile?['full_name'] ??
+                user?.userMetadata?['full_name'] ??
+                '')
+            .toString()
+            .trim();
+        final name = rawName.isNotEmpty
+            ? rawName
+            : language.text(hi: 'विद्यार्थी', en: 'Student');
 
         // Database में Mobile Number न मिलने पर यह Message दिखाएँ
         final mobile = profile?['mobile_number'] ??
@@ -862,7 +1097,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 22),
               _profileSectionTitle(
-                language.text(hi: 'अध्ययन और रिवीजन', en: 'Study & Revision'),
+                language.text(hi: 'अध्ययन सामग्री', en: 'Study Material'),
                 Icons.menu_book_rounded,
               ),
               const SizedBox(height: 10),
@@ -872,56 +1107,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: tk.border),
                 ),
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.auto_fix_high_rounded, color: navy),
-                      title: Text(
-                        language.text(hi: 'रिवीजन हब', en: 'Revision Hub'),
-                        style: TextStyle(
-                          color: tk.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        language.text(
-                          hi: 'गलत और छूटे हुए प्रश्नों का अभ्यास करें',
-                          en: 'Practice wrong and unanswered questions',
-                        ),
-                        style: TextStyle(color: tk.textSecondary, fontSize: 12),
-                      ),
-                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const RevisionScreen()),
-                      ),
+                child: ListTile(
+                  leading: Icon(Icons.bookmarks_outlined, color: navy),
+                  title: Text(
+                    language.text(hi: 'सेव किए गए प्रश्न', en: 'Saved Questions'),
+                    style: TextStyle(
+                      color: tk.textPrimary,
+                      fontWeight: FontWeight.w600,
                     ),
-                    Divider(height: 1, color: tk.border),
-                    ListTile(
-                      leading: Icon(Icons.bookmarks_outlined, color: navy),
-                      title: Text(
-                        language.text(hi: 'सेव किए गए प्रश्न', en: 'Saved Questions'),
-                        style: TextStyle(
-                          color: tk.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        language.text(
-                          hi: 'बुकमार्क किए गए प्रश्नों को दोबारा देखें',
-                          en: 'Review your bookmarked questions',
-                        ),
-                        style: TextStyle(color: tk.textSecondary, fontSize: 12),
-                      ),
-                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SavedQuestionsScreen(),
-                        ),
-                      ),
+                  ),
+                  subtitle: Text(
+                    language.text(
+                      hi: 'बुकमार्क किए गए प्रश्नों को दोबारा देखें',
+                      en: 'Review your bookmarked questions',
                     ),
-                  ],
+                    style: TextStyle(color: tk.textSecondary, fontSize: 12),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SavedQuestionsScreen(),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 22),

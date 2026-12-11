@@ -214,16 +214,43 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
   )
 
   return (
-    <div className="q-preview-overlay" style={{ zIndex: 1300 }}>
-      <div className="q-preview-modal" style={{ width: 'min(980px, 96vw)', maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="q-preview-heading"><h3>Edit Existing Question / प्रश्न Edit करें</h3>
-          <button type="button" onClick={onClose} disabled={saving}><X size={19} /></button>
+    <div className="q-preview-overlay" style={{ zIndex: 1300, padding: '12px' }}>
+      <div
+        className="q-preview-modal"
+        style={{
+          width: 'min(1180px, 96vw)',
+          maxWidth: '1180px',
+          maxHeight: '94vh',
+          overflowY: 'auto',
+          padding: '20px 26px',
+        }}
+      >
+        <div
+          className="q-preview-heading"
+          style={{
+            position: 'sticky',
+            top: -20,
+            zIndex: 5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            background: 'var(--admin-surface, var(--tk-surface-soft, #fff))',
+            padding: '12px 0',
+            marginTop: -12,
+            marginBottom: 16,
+            borderBottom: '1px solid var(--admin-border)',
+          }}
+        >
+          <h3 style={{ fontSize: '18px' }}>Edit Existing Question / प्रश्न Edit करें</h3>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close">
+            <X size={20} />
+          </button>
         </div>
         {error && <div className="q-advanced-error"><AlertCircle size={17} /> {error}</div>}
         {loading ? <p>Question Data लोड हो रहा है...</p> : (
           <form onSubmit={handleSubmit}>
             <section style={sectionStyle}><h4>Subject & Topic / विषय और टॉपिक (Optional)</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
                 <label style={labelStyle}>Subject (Optional)
                   <select style={fieldStyle} value={form.subject_id} onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
                     <option value="">Subject चुनें (Optional)</option>{subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -237,55 +264,76 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
               </div>
             </section>
             <section style={sectionStyle}><h4>Question / प्रश्न</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
-                <label style={labelStyle}>Question Hindi *<textarea style={{ ...fieldStyle, minHeight: 100 }} value={form.question_hi} required onChange={event => updateField('question_hi', event.target.value)} disabled={saving} /></label>
-                <label style={labelStyle}>Question English *<textarea style={{ ...fieldStyle, minHeight: 100 }} value={form.question_en} required onChange={event => updateField('question_en', event.target.value)} disabled={saving} /></label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(380px,1fr))', gap: 14 }}>
+                <label style={labelStyle}>Question Hindi *
+                  <textarea style={{ ...fieldStyle, minHeight: 135, lineHeight: 1.55, resize: 'vertical' }} value={form.question_hi} required onChange={event => updateField('question_hi', event.target.value)} disabled={saving} />
+                </label>
+                <label style={labelStyle}>Question English *
+                  <textarea style={{ ...fieldStyle, minHeight: 135, lineHeight: 1.55, resize: 'vertical' }} value={form.question_en} required onChange={event => updateField('question_en', event.target.value)} disabled={saving} />
+                </label>
               </div>
             </section>
             <section style={sectionStyle}><h4>Options / चार विकल्प और सही उत्तर</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
-                {options.map((item, index) => <div key={index} style={{ display: 'grid', gap: 8, border: '1px solid var(--admin-border)', borderRadius: 8, padding: 12 }}>
-                  <strong>Option {String.fromCharCode(65 + index)}</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(380px,1fr))', gap: 14 }}>
+                {options.map((item, index) => <div key={index} style={{ display: 'grid', gap: 10, border: '1px solid var(--admin-border)', borderRadius: 10, padding: 14 }}>
+                  <strong style={{ fontSize: 14 }}>Option {String.fromCharCode(65 + index)}</strong>
                   <label style={labelStyle}>Hindi *<input style={fieldStyle} value={item.hi} required onChange={event => updateOption(index, 'hi', event.target.value)} disabled={saving} /></label>
                   <label style={labelStyle}>English *<input style={fieldStyle} value={item.en} required onChange={event => updateOption(index, 'en', event.target.value)} disabled={saving} /></label>
                 </div>)}
               </div>
-              <label style={{ ...labelStyle, marginTop: 12 }}>Correct Answer
+              <label style={{ ...labelStyle, marginTop: 14, maxWidth: 320 }}>Correct Answer
                 <select style={fieldStyle} value={form.correct_option} onChange={event => updateField('correct_option', event.target.value)} disabled={saving}>
                   {['A', 'B', 'C', 'D'].map(value => <option key={value} value={value}>Option {value}</option>)}
                 </select>
               </label>
             </section>
             <section style={sectionStyle}><h4>Explanation / व्याख्या (Optional)</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12 }}>
-                <label style={labelStyle}>Hindi<textarea style={{ ...fieldStyle, minHeight: 80 }} value={form.explanation_hi} onChange={event => updateField('explanation_hi', event.target.value)} disabled={saving} /></label>
-                <label style={labelStyle}>English<textarea style={{ ...fieldStyle, minHeight: 80 }} value={form.explanation_en} onChange={event => updateField('explanation_en', event.target.value)} disabled={saving} /></label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(380px,1fr))', gap: 14 }}>
+                <label style={labelStyle}>Hindi
+                  <textarea style={{ ...fieldStyle, minHeight: 110, lineHeight: 1.55, resize: 'vertical' }} value={form.explanation_hi} onChange={event => updateField('explanation_hi', event.target.value)} disabled={saving} />
+                </label>
+                <label style={labelStyle}>English
+                  <textarea style={{ ...fieldStyle, minHeight: 110, lineHeight: 1.55, resize: 'vertical' }} value={form.explanation_en} onChange={event => updateField('explanation_en', event.target.value)} disabled={saving} />
+                </label>
               </div>
             </section>
             <section style={sectionStyle}><h4>Classification / प्रश्न का प्रकार</h4>
-              <label style={labelStyle}>Question Origin
+              <label style={{ ...labelStyle, maxWidth: 360 }}>Question Origin
                 <select style={fieldStyle} value={form.question_origin} onChange={event => updateField('question_origin', event.target.value as FormValue['question_origin'])} disabled={saving}>
                   <option value="practice">Practice Question</option><option value="pyq">Previous Year Question (PYQ)</option>
                 </select>
               </label>
-              {form.question_origin === 'pyq' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12, marginTop: 12 }}>
+              {form.question_origin === 'pyq' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14, marginTop: 12 }}>
                 {input('original_exam_name', 'Original Exam Name *', true)}{input('original_exam_year', 'Original Exam Year *', true, 'number')}
               </div>}
             </section>
             <section style={sectionStyle}><h4>Source Details / स्रोत विवरण (Admin Only)</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 14 }}>
                 {input('source_name', 'Source Name *', true)}{input('source_title', 'Source Title *', true)}
                 {input('source_url', 'Source URL *', true, 'url')}{input('source_page', 'Source Page / Section')}
               </div>
-              <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>Source details केवल Admin verification के लिए हैं; Students को नहीं दिखाए जाते।</p>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12, marginTop: 8 }}>Source details केवल Admin verification के लिए हैं; Students को नहीं दिखाए जाते।</p>
             </section>
             <section style={sectionStyle}><h4>Marks / अंक</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14, maxWidth: 520 }}>
                 {input('marks', 'Marks *', true, 'number')}{input('negative_marks', 'Negative Marks', true, 'number')}
               </div>
             </section>
             <div className="q-quality-disclaimer">Save करने पर पुरानी Approval हटेगी और Question दोबारा Pending Review में जाएगा।</div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingBottom: 8, marginTop: 12 }}>
+            <div
+              style={{
+                position: 'sticky',
+                bottom: -20,
+                zIndex: 5,
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+                padding: '12px 0',
+                marginTop: 12,
+                background: 'var(--admin-surface, var(--tk-surface-soft, #fff))',
+                borderTop: '1px solid var(--admin-border)',
+              }}
+            >
               <button type="button" className="q-advanced-btn" onClick={onClose} disabled={saving}>Cancel</button>
               <button type="submit" className="q-advanced-btn q-import-btn" disabled={saving}><Save size={16} /> {saving ? 'Saving...' : 'Update Question'}</button>
             </div>

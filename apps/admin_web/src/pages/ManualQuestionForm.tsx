@@ -410,8 +410,8 @@ export default function ManualQuestionForm({
   )
 
   return (
-    <div className="q-preview-overlay" style={{ zIndex: 1200 }}>
-      <div className="q-preview-modal" style={{ width: 'min(980px, 96vw)', maxHeight: '92vh', overflowY: 'auto' }}>
+    <div className="q-preview-overlay" style={{ zIndex: 1200, padding: '12px' }}>
+      <div className="q-preview-modal" style={{ width: 'min(1180px, 96vw)', maxWidth: '1180px', maxHeight: '94vh', overflowY: 'auto', padding: '20px 26px' }}>
         <div className="q-preview-heading">
           <h3>+ Add Question / नया प्रश्न जोड़ें</h3>
           <button type="button" onClick={onClose} disabled={saving}><X size={19} /></button>
