@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
 import '../services/language_service.dart';
+import '../services/notification_service.dart';
 import '../widgets/testkosh_logo.dart';
 import 'exam_detail_screen.dart';
 import 'my_results_screen.dart';
@@ -32,6 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedIndex = 0;
   // Exit confirmation dialog एक साथ बार-बार खुलने से रोकें।
   bool _isExitDialogOpen = false;
+  int _unreadNotificationsCount = 0;
+  int _tipOffset = 0;
+  final NotificationService _notificationService = NotificationService();
 
   // Student Dashboard का Data Load करें
   late Future<Map<String, dynamic>> dashboardFuture;
@@ -42,6 +46,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // केवल Student Dashboard का Data Load करें
     dashboardFuture = loadDashboard();
+    _loadUnreadNotifications();
+  }
+
+  Future<void> _loadUnreadNotifications() async {
+    try {
+      final list = await _notificationService.getNotifications();
+      final unread = list.where((item) => item['is_read'] != true).length;
+      if (mounted) {
+        setState(() => _unreadNotificationsCount = unread);
+      }
+    } catch (_) {
+      // Unread badge optional है; error पर silent रहें।
+    }
   }
 
   // Logged-in Student का वास्तविक Dashboard Data प्राप्त करें
@@ -269,9 +286,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final test = testId == null ? null : testMap[testId];
       return {
         ...attempt,
-        'test_title': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'test_title': test?['title'] ?? test?['title_hi'] ?? test?['title_en'] ?? 'Test',
+        'test_title_hi': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'test_title_en': test?['title_en'] ?? test?['title'] ?? test?['title_hi'] ?? 'Test',
       };
     }).toList();
+
+    final todayActivity = dailyActivity[todayDate];
 
     return {
       'student_name': profile?['full_name'] ?? '',
@@ -296,6 +317,8 @@ class _HomeScreenState extends State<HomeScreen> {
       'active_days': activeDates.length,
       'current_streak': currentStreak,
       'longest_streak': longestStreak,
+      'today_tests': todayActivity?['tests'] ?? 0,
+      'today_questions': todayActivity?['questions'] ?? 0,
     };
   }
 
@@ -308,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       dashboardFuture = loadDashboard();
     });
+    _loadUnreadNotifications();
     await dashboardFuture;
   }
 
@@ -417,15 +441,57 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-          // Notifications Screen खोलें
+          // Notifications Screen खोलें और वापस आने पर Unread Badge Refresh करें
           IconButton(
-            onPressed: () {
-              Navigator.push(
+            onPressed: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const NotificationsScreen()),
               );
+              _loadUnreadNotifications();
             },
-            icon: Icon(Icons.notifications_none_rounded),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_none_rounded),
+                if (_unreadNotificationsCount > 0)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 17,
+                        minHeight: 17,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.tk.error,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: context.tk.surface,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          _unreadNotificationsCount > 99
+                              ? '99+'
+                              : '$_unreadNotificationsCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             tooltip: language.text(hi: 'सूचनाएँ', en: 'Notifications'),
           ),
           // Profile को ऊपर दाईं ओर से अलग Screen के रूप में खोलें
@@ -805,13 +871,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final displayName = name.isEmpty
         ? language.text(hi: 'विद्यार्थी', en: 'Student')
         : name;
+    final streak = _toInt(data['current_streak']);
+    final todayTests = _toInt(data['today_tests']);
+    final todayQuestions = _toInt(data['today_questions']);
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [context.tk.primary, context.tk.primary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            context.tk.primary,
+            context.tk.primary.withValues(alpha: 0.85),
+          ],
         ),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -823,30 +897,113 @@ class _HomeScreenState extends State<HomeScreen> {
               hi: 'नमस्कार, $displayName!',
               en: 'Welcome, $displayName!',
             ),
-            style: TextStyle(
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             language.text(
               hi: 'आज की तैयारी, कल की सफलता।',
               en: 'Prepare today, succeed tomorrow.',
             ),
-            style: TextStyle(color: Colors.white70),
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () => setState(() => selectedIndex = 1),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.tk.accent,
-              foregroundColor: Colors.white,
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
             ),
-            child: Text(
-              language.text(hi: 'अभ्यास शुरू करें', en: 'Start Practicing'),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 16,
+                      color: context.tk.accent,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      language.text(
+                        hi: 'Streak: $streak दिन',
+                        en: 'Streak: $streak d',
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.today_rounded,
+                      size: 15,
+                      color: Colors.white70,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      language.text(
+                        hi: 'आज: $todayTests टेस्ट • $todayQuestions प्रश्न',
+                        en: 'Today: $todayTests tests • $todayQuestions Qs',
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
+          ),
+          const SizedBox(height: 15),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => setState(() => selectedIndex = 1),
+                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.tk.accent,
+                  foregroundColor: Colors.white,
+                ),
+                label: Text(
+                  language.text(hi: 'अभ्यास शुरू करें', en: 'Start Practicing'),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const RevisionScreen()),
+                  );
+                  _refreshDashboard();
+                },
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.45)),
+                ),
+                label: Text(
+                  language.text(hi: 'रिवीजन करें', en: 'Revision'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1095,12 +1252,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: context.tk.primary,
               ),
             ),
-            // लंबे Test Name को दो Lines तक दिखाएँ ताकि नाम ज्यादा न कटे
+            // लंबे Test Name को दो Lines तक दिखाएँ और भाषा के अनुसार Title चुनें
             title: Text(
-              attempt['test_title'] as String? ?? 'Test',
+              language.isHindi
+                  ? (attempt['test_title_hi'] as String? ??
+                      attempt['test_title'] as String? ??
+                      'Test')
+                  : (attempt['test_title_en'] as String? ??
+                      attempt['test_title'] as String? ??
+                      'Test'),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w600, height: 1.2),
+              style: const TextStyle(fontWeight: FontWeight.w600, height: 1.2),
             ),
             subtitle: Text(dateText),
             trailing: Text(
@@ -1112,12 +1275,19 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // जिस Attempt पर Tap किया है, उसी का Result खोलें
             onTap: () {
+              final localizedTitle = language.isHindi
+                  ? (attempt['test_title_hi'] as String? ??
+                      attempt['test_title'] as String? ??
+                      'Test')
+                  : (attempt['test_title_en'] as String? ??
+                      attempt['test_title'] as String? ??
+                      'Test');
               Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => ResultScreen(
                     attemptId: attempt['id'] as String,
-                    testTitle: attempt['test_title'] as String? ?? 'Test',
+                    testTitle: localizedTitle,
                   ),
                 ),
               );
@@ -1212,35 +1382,92 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // दैनिक अभ्यास का सुझाव
+  // दैनिक अभ्यास का सुझाव (हर दिन बदलता हुआ + टैप पर अगला सुझाव)
   Widget _studyTip(dynamic language) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.tk.goldSoft,
-        borderRadius: BorderRadius.circular(15),
+    const tips = [
+      (
+        hi: 'रोज़ कम से कम 1 डेली क्विज दें और अपनी Study Streak बनाए रखें।',
+        en: 'Attempt at least 1 Daily Quiz every day to keep your study streak alive.',
       ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            color: context.tk.accent,
-            size: 28,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              language.text(
-                hi: 'रोज अभ्यास करें और अपनी तैयारी को बेहतर बनाएं।',
-                en: 'Practice daily and improve your preparation.',
+      (
+        hi: 'हर टेस्ट के बाद रिवीजन हब में गलत प्रश्नों को दोबारा हल करें — यही स्कोर बढ़ाता है।',
+        en: 'Re-solve wrong questions in Revision Hub after every test — that drives score growth.',
+      ),
+      (
+        hi: 'नेगेटिव मार्किंग वाले पेपर में तुक्का न लगाएँ; पहले पक्के प्रश्न हल करें।',
+        en: 'Avoid guessing in negative-marking papers; lock in your certain answers first.',
+      ),
+      (
+        hi: 'कठिन और महत्वपूर्ण प्रश्नों को बुकमार्क करें ताकि परीक्षा से पहले त्वरित रिवीजन हो सके।',
+        en: 'Bookmark tricky questions so you can do rapid revision right before the exam.',
+      ),
+      (
+        hi: 'पिछले वर्षों के प्रश्न (PYQ) हल करने से परीक्षा पैटर्न और महत्वपूर्ण टॉपिक साफ होते हैं।',
+        en: 'Solving PYQ papers reveals real exam patterns and high-weightage topics.',
+      ),
+      (
+        hi: 'एनालिटिक्स में अपने सबसे कमजोर विषय की पहचान करें और आज उसी के 15 प्रश्न हल करें।',
+        en: 'Check Analytics for your weakest subject and practice 15 focused questions today.',
+      ),
+      (
+        hi: 'तेज़ गति से ज़्यादा सटीकता (Accuracy) मायने रखती है — हर विकल्प ध्यान से पढ़ें।',
+        en: 'Accuracy beats blind speed — read every option carefully before locking your choice.',
+      ),
+    ];
+
+    final index = (DateTime.now().day + _tipOffset) % tips.length;
+    final tip = tips[index];
+
+    return Material(
+      color: context.tk.goldSoft,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: () => setState(() => _tipOffset++),
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            children: [
+              Icon(
+                Icons.lightbulb_outline_rounded,
+                color: context.tk.accent,
+                size: 26,
               ),
-              style: TextStyle(
-                color: context.tk.warning,
-                fontWeight: FontWeight.w600,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      language.text(hi: 'आज की तैयारी टिप', en: 'Daily Study Tip'),
+                      style: TextStyle(
+                        color: context.tk.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      language.text(hi: tip.hi, en: tip.en),
+                      style: TextStyle(
+                        color: context.tk.warning,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: context.tk.accent,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -476,14 +476,20 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                           ),
                         ),
                         if (_searchController.text.isNotEmpty ||
-                            _selectedFilter != 'all') ...[
+                            _selectedFilter != 'all' ||
+                            _dateFilter != 'all' ||
+                            _scoreFilter != 'all') ...[
                           const SizedBox(height: 12),
                           TextButton.icon(
                             onPressed: () {
                               _searchController.clear();
-                              setState(() => _selectedFilter = 'all');
+                              setState(() {
+                                _selectedFilter = 'all';
+                                _dateFilter = 'all';
+                                _scoreFilter = 'all';
+                              });
                             },
-                            icon: Icon(Icons.filter_alt_off_rounded),
+                            icon: const Icon(Icons.filter_alt_off_rounded),
                             label: Text(
                               language.text(
                                 hi: 'Filter साफ करें',
@@ -563,16 +569,61 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: done
-                              ? OutlinedButton.icon(
-                                  onPressed: () => _openResult(quiz, attempt),
-                                  icon: Icon(Icons.analytics_outlined),
-                                  label: Text(language.text(hi: 'परिणाम देखें', en: 'View Result')),
+                              ? Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _openResult(quiz, attempt),
+                                        icon: const Icon(
+                                          Icons.analytics_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          language.text(
+                                            hi: 'परिणाम देखें',
+                                            en: 'View Result',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: () =>
+                                            _openInstructions(quiz, language),
+                                        icon: const Icon(
+                                          Icons.replay_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          language.text(
+                                            hi: 'फिर से दें',
+                                            en: 'Re-attempt',
+                                          ),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: orange,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 )
                               : ElevatedButton.icon(
-                                  onPressed: () => _openInstructions(quiz, language),
-                                  icon: Icon(Icons.play_arrow_rounded),
-                                  label: Text(language.text(hi: 'Quiz शुरू करें', en: 'Start Quiz')),
-                                  style: ElevatedButton.styleFrom(backgroundColor: orange, foregroundColor: Colors.white),
+                                  onPressed: () =>
+                                      _openInstructions(quiz, language),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: Text(
+                                    language.text(
+                                      hi: 'Quiz शुरू करें',
+                                      en: 'Start Quiz',
+                                    ),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: orange,
+                                    foregroundColor: Colors.white,
+                                  ),
                                 ),
                         ),
                       ],

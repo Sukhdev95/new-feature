@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import {
-  Search, Plus, RefreshCw, Pencil, X, BookOpen, ClipboardList,
+  Search, Plus, RefreshCw, Pencil, X, Copy, BookOpen, ClipboardList,
   GraduationCap, Newspaper, CalendarDays, Clock3,
   FileQuestion, ShieldCheck, Send, AlertCircle, Layers3,
 } from 'lucide-react'
@@ -78,6 +78,7 @@ export default function TestsPage() {
   const [createCategory, setCreateCategory] = useState<BankCategory>('pyq')
   const [editing, setEditing] = useState<TestRecord | null>(null)
   const [saving, setSaving] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [editError, setEditError] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -350,6 +351,50 @@ export default function TestsPage() {
     await loadTests()
   }
 
+  async function duplicateSelectedTest(source: TestRecord) {
+    if (duplicating) return
+    setDuplicating(true)
+    setError('')
+    setNotice('')
+
+    const baseEn = (source.title_en || source.title).trim()
+    const baseHi = (source.title_hi || source.title).trim()
+    const { data, error: insertError } = await supabase
+      .from('tests')
+      .insert({
+        title: `${baseEn} (Copy)`,
+        title_en: `${baseEn} (Copy)`,
+        title_hi: `${baseHi} (कॉपी)`,
+        description: source.description,
+        test_type: source.test_type,
+        original_exam_name: source.original_exam_name,
+        original_exam_year: source.original_exam_year,
+        exam_shift: source.exam_shift,
+        subject_id: source.subject_id,
+        topic_id: source.topic_id,
+        duration_minutes: source.duration_minutes,
+        total_questions: source.total_questions,
+        total_marks: source.total_marks,
+        negative_marking: source.negative_marking,
+        negative_marks: source.negative_marks,
+        price: source.price,
+        is_published: false,
+      })
+      .select('id')
+      .single()
+
+    setDuplicating(false)
+    if (insertError) {
+      setError(insertError.message)
+      return
+    }
+    await loadTests()
+    if (data?.id) {
+      setSelectedTestId(data.id)
+    }
+    setNotice('Test duplicated as Draft. You can now edit its details or add questions below.')
+  }
+
   const counts = {
     total: tests.length,
     published: tests.filter(test => test.is_published).length,
@@ -461,7 +506,20 @@ export default function TestsPage() {
             <h2>Test Library</h2>
             <button type="button" className="tk-studio-secondary" onClick={() => void loadTests()} disabled={loading} title="Refresh tests"><RefreshCw size={14} /></button>
           </div>
-          <div className="tk-studio-search"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tests..." /></div>
+          <div className="tk-studio-search">
+            <Search size={15} />
+            <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search tests..." />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear test search"
+                onClick={() => setSearch('')}
+                style={{ border: 0, background: 'transparent', color: 'var(--admin-muted)', cursor: 'pointer', display: 'grid', placeItems: 'center', padding: 2 }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
           <div className="tk-studio-categories">
             {categories.map(item => (
               <button key={item.id} type="button" className={`tk-studio-chip ${activeCategory === item.id ? 'active' : ''}`} onClick={() => setActiveCategory(item.id as BankCategory | 'all')}>
@@ -544,6 +602,7 @@ export default function TestsPage() {
                 </div>
                 <div className="tk-studio-actions">
                   <button type="button" className="tk-studio-secondary" onClick={() => startEdit(selectedTest)}><Pencil size={14} /> Edit Details</button>
+                  <button type="button" className="tk-studio-secondary" disabled={duplicating} onClick={() => void duplicateSelectedTest(selectedTest)}><Copy size={14} /> {duplicating ? 'Duplicating...' : 'Duplicate'}</button>
                   <button type="button" className="tk-studio-secondary" onClick={() => { setSelectedTestId(''); setReadiness(emptyReadiness) }}><X size={14} /> Close</button>
                 </div>
               </div>

@@ -91,6 +91,16 @@ export default function QuestionBankAdvanced({
   // Existing Question Edit Modal के लिए चुना हुआ Question ID।
   const [editQuestionId, setEditQuestionId] = useState<string | null>(null)
 
+  // Iframe-safe in-app confirmation & input modals (replacing browser confirm/prompt)
+  const [pendingImport, setPendingImport] = useState<{ rows: ImportRow[]; errorCount: number } | null>(null)
+  const [pendingReject, setPendingReject] = useState<{ questionIds: string[]; closePreviewOnSuccess: boolean } | null>(null)
+  const [rejectNote, setRejectNote] = useState('')
+  const [rejectModalError, setRejectModalError] = useState('')
+  const [showBulkMarksModal, setShowBulkMarksModal] = useState(false)
+  const [bulkMarksInput, setBulkMarksInput] = useState('1')
+  const [bulkNegativeInput, setBulkNegativeInput] = useState('0')
+  const [bulkMarksError, setBulkMarksError] = useState('')
+
   // Global Question Bank में पहले Test Category, फिर उसके Test/Paper चुनें।
   const [bankCategory, setBankCategory] = useState<BankCategory | null>(null)
   const [bankTests, setBankTests] = useState<Array<{ id: string; title: string; title_hi: string | null; title_en: string | null; test_type: string | null; original_exam_name: string | null; original_exam_year: number | null; subject_id: string | null; topic_id: string | null }>>([])
@@ -866,16 +876,10 @@ export default function QuestionBankAdvanced({
         return
       }
 
-      const confirmed = window.confirm(
-        `${uniqueRows.length} नए Questions Import होंगे।\n` +
-        `${validationErrors.length} Rows में Error या Duplicate है।\n` +
-        'नए Questions पहले Pending Review में रहेंगे।\n\n' +
-        'क्या आप Import जारी रखना चाहते हैं?',
-      )
-
-      if (!confirmed) return
-
-      await importQuestions(uniqueRows)
+      setPendingImport({
+        rows: uniqueRows,
+        errorCount: validationErrors.length,
+      })
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'CSV File पढ़ने में समस्या हुई।',
@@ -1205,7 +1209,7 @@ export default function QuestionBankAdvanced({
     questionIds: string[],
     reviewStatus: ReviewStatus,
     verification?: ReviewVerification,
-  
+    explicitReviewNote?: string,
   ): Promise<boolean> {
     if (questionIds.length === 0) {
       setError('पहले Question Select करें।')
@@ -1237,26 +1241,27 @@ export default function QuestionBankAdvanced({
       }
     }
 
-    // Approval में अतिरिक्त browser popups न दिखाएँ।
-    // Rejection पर कारण और confirmation अभी भी अनिवार्य रहेंगे।
+    // Rejection के लिए in-app modal से कारण और पुष्टि लें।
+    if (reviewStatus === 'rejected' && explicitReviewNote === undefined) {
+      setRejectNote('')
+      setRejectModalError('')
+      setPendingReject({
+        questionIds,
+        closePreviewOnSuccess: Boolean(
+          previewQuestion &&
+            questionIds.length === 1 &&
+            questionIds[0] === previewQuestion.id,
+        ),
+      })
+      return false
+    }
+
     const reviewNote =
-      reviewStatus === 'rejected'
-        ? window.prompt('Rejection का कारण लिखें (अनिवार्य):', '')
-        : ''
+      reviewStatus === 'rejected' ? (explicitReviewNote ?? '').trim() : ''
 
-    if (reviewNote === null) return false
-
-    if (reviewStatus === 'rejected') {
-      if (!reviewNote.trim()) {
-        setError('Rejected Question के लिए Rejection Note अनिवार्य है।')
-        return false
-      }
-
-      const confirmed = window.confirm(
-        `${questionIds.length} Question को Reject करना चाहते हैं?`,
-      )
-
-      if (!confirmed) return false
+    if (reviewStatus === 'rejected' && !reviewNote) {
+      setError('Rejected Question के लिए Rejection Note अनिवार्य है।')
+      return false
     }
 
     const actionText =
@@ -1377,7 +1382,7 @@ export default function QuestionBankAdvanced({
   // ---------------------------------------------------
   
   
-  async function bulkUpdateMarks() {
+  function bulkUpdateMarks() {
     // Global Review Mode में Marks बदलने की अनुमति नहीं
     if (reviewMode) {
       setError('Global Review Mode में Bulk Marks Update उपलब्ध नहीं है।')
@@ -1390,14 +1395,15 @@ export default function QuestionBankAdvanced({
       return
     }
 
-    const marksValue = window.prompt('नए Marks दर्ज करें:', '1')
-    if (marksValue === null) return
+    setBulkMarksInput('1')
+    setBulkNegativeInput('0')
+    setBulkMarksError('')
+    setShowBulkMarksModal(true)
+  }
 
-    const negativeValue = window.prompt('नए Negative Marks दर्ज करें:', '0')
-    if (negativeValue === null) return
-
-    const marksNumber = Number(marksValue)
-    const negativeNumber = Number(negativeValue)
+  async function confirmBulkUpdateMarks() {
+    const marksNumber = Number(bulkMarksInput)
+    const negativeNumber = Number(bulkNegativeInput)
 
     if (
       !Number.isFinite(marksNumber) ||
@@ -1406,18 +1412,12 @@ export default function QuestionBankAdvanced({
       negativeNumber < 0 ||
       negativeNumber > marksNumber
     ) {
-      setError('Marks 0 से अधिक होने चाहिए और Negative Marks, Marks से अधिक नहीं हो सकते।')
+      setBulkMarksError('Marks 0 से अधिक होने चाहिए और Negative Marks, Marks से अधिक नहीं हो सकते।')
       return
     }
 
-    const confirmed = window.confirm(
-      `${selectedIds.length} Questions के Marks और उनसे जुड़े सभी Test Mappings Update होंगे।\n` +
-      'इनकी पुरानी Approval हटाकर दोबारा Pending Review किया जाएगा।\n\n' +
-      'क्या जारी रखें?',
-    )
-
-    if (!confirmed) return
-
+    setShowBulkMarksModal(false)
+    setBulkMarksError('')
     setLoading(true)
     setError('')
     setMessage('')
@@ -2131,6 +2131,173 @@ export default function QuestionBankAdvanced({
             return success
           }}
         />
+      )}
+
+      {/* CSV Import Confirmation Modal */}
+      {pendingImport && (
+        <div
+          role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget && !importing) setPendingImport(null) }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1600, background: 'rgba(10,18,32,0.58)', display: 'grid', placeItems: 'center', padding: 16 }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qb-import-confirm-title"
+            style={{ width: 'min(480px, 100%)', background: 'var(--admin-surface, #fff)', color: 'var(--admin-text, #111)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 14, padding: 20, display: 'grid', gap: 14 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <h3 id="qb-import-confirm-title" style={{ margin: 0, fontSize: 17 }}>Confirm CSV Import</h3>
+              <button type="button" className="q-advanced-btn" onClick={() => setPendingImport(null)} disabled={importing}><X size={15} /></button>
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--admin-text)' }}>
+              <p style={{ margin: '0 0 8px' }}><strong>{pendingImport.rows.length}</strong> नए Questions Import होंगे।</p>
+              <p style={{ margin: '0 0 8px' }}><strong>{pendingImport.errorCount}</strong> Rows में Error या Duplicate है (इन्हें Skip किया जाएगा)।</p>
+              <p style={{ margin: 0, color: 'var(--admin-muted)', fontSize: 13 }}>नए Questions पहले Pending Review में रहेंगे। क्या आप Import जारी रखना चाहते हैं?</p>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="q-advanced-btn" onClick={() => setPendingImport(null)} disabled={importing}>Cancel</button>
+              <button
+                type="button"
+                className="q-advanced-btn q-advanced-btn-primary"
+                disabled={importing}
+                onClick={() => {
+                  const rows = pendingImport.rows
+                  setPendingImport(null)
+                  void importQuestions(rows)
+                }}
+              >
+                <Upload size={15} /> Confirm Import ({pendingImport.rows.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Question Rejection Reason Modal */}
+      {pendingReject && (
+        <div
+          role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget && !reviewing) setPendingReject(null) }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1700, background: 'rgba(10,18,32,0.62)', display: 'grid', placeItems: 'center', padding: 16 }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qb-reject-modal-title"
+            style={{ width: 'min(480px, 100%)', background: 'var(--admin-surface, #fff)', color: 'var(--admin-text, #111)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 14, padding: 20, display: 'grid', gap: 14 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <h3 id="qb-reject-modal-title" style={{ margin: 0, fontSize: 17 }}>
+                Reject {pendingReject.questionIds.length} Question{pendingReject.questionIds.length > 1 ? 's' : ''}
+              </h3>
+              <button type="button" className="q-advanced-btn" onClick={() => setPendingReject(null)} disabled={reviewing}><X size={15} /></button>
+            </div>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+              Rejection का कारण लिखें (अनिवार्य):
+              <textarea
+                value={rejectNote}
+                onChange={event => { setRejectNote(event.target.value); setRejectModalError('') }}
+                rows={3}
+                placeholder="जैसे: उत्तर विकल्प गलत है / स्रोत प्रमाणित नहीं है..."
+                style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 9, border: '1px solid var(--admin-input-border, #cbd5e1)', background: 'var(--admin-input-bg, var(--admin-surface, #fff))', color: 'var(--admin-text, #111)', fontSize: 14, resize: 'vertical' }}
+              />
+            </label>
+            {rejectModalError && (
+              <div style={{ color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>{rejectModalError}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="q-advanced-btn" onClick={() => setPendingReject(null)} disabled={reviewing}>Cancel</button>
+              <button
+                type="button"
+                className="q-advanced-btn"
+                disabled={reviewing}
+                style={{ background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}
+                onClick={async () => {
+                  const trimmed = rejectNote.trim()
+                  if (!trimmed) {
+                    setRejectModalError('Rejected Question के लिए Rejection Note अनिवार्य है।')
+                    return
+                  }
+                  const target = pendingReject
+                  const ok = await updateQuestionReview(target.questionIds, 'rejected', undefined, trimmed)
+                  if (ok) {
+                    setPendingReject(null)
+                    if (target.closePreviewOnSuccess) {
+                      setPreviewQuestion(null)
+                    }
+                  }
+                }}
+              >
+                <Ban size={15} /> {reviewing ? 'Rejecting...' : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Marks Update Modal */}
+      {showBulkMarksModal && (
+        <div
+          role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget && !loading) setShowBulkMarksModal(false) }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1600, background: 'rgba(10,18,32,0.58)', display: 'grid', placeItems: 'center', padding: 16 }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qb-bulk-marks-title"
+            style={{ width: 'min(460px, 100%)', background: 'var(--admin-surface, #fff)', color: 'var(--admin-text, #111)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 14, padding: 20, display: 'grid', gap: 14 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <h3 id="qb-bulk-marks-title" style={{ margin: 0, fontSize: 17 }}>
+                Bulk Update Marks ({selectedIds.length} Selected)
+              </h3>
+              <button type="button" className="q-advanced-btn" onClick={() => setShowBulkMarksModal(false)} disabled={loading}><X size={15} /></button>
+            </div>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--admin-muted)', lineHeight: 1.5 }}>
+              चुने गए {selectedIds.length} Questions और उनसे जुड़े सभी Test Mappings के Marks बदल जाएँगे और उनकी Approval हटकर दोबारा Pending Review हो जाएगी।
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Marks *
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={bulkMarksInput}
+                  onChange={event => { setBulkMarksInput(event.target.value); setBulkMarksError('') }}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 9, border: '1px solid var(--admin-input-border, #cbd5e1)', background: 'var(--admin-input-bg, var(--admin-surface, #fff))', color: 'var(--admin-text, #111)', fontSize: 14 }}
+                />
+              </label>
+              <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Negative Marks
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={bulkNegativeInput}
+                  onChange={event => { setBulkNegativeInput(event.target.value); setBulkMarksError('') }}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 9, border: '1px solid var(--admin-input-border, #cbd5e1)', background: 'var(--admin-input-bg, var(--admin-surface, #fff))', color: 'var(--admin-text, #111)', fontSize: 14 }}
+                />
+              </label>
+            </div>
+            {bulkMarksError && (
+              <div style={{ color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>{bulkMarksError}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="q-advanced-btn" onClick={() => setShowBulkMarksModal(false)} disabled={loading}>Cancel</button>
+              <button
+                type="button"
+                className="q-advanced-btn q-advanced-btn-primary"
+                disabled={loading}
+                onClick={() => void confirmBulkUpdateMarks()}
+              >
+                <Check size={15} /> Update Marks
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

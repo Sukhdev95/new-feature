@@ -164,13 +164,21 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
     }
   }
 
-  void _openTest(Map<String, dynamic> test) {
-    Navigator.push(
+  Future<void> _openTest(Map<String, dynamic> test) async {
+    final language = LanguageService.of(context);
+    final localizedTitle = language.isHindi
+        ? (test['title_hi']?.toString().trim().isNotEmpty == true
+            ? test['title_hi'].toString()
+            : test['title']?.toString() ?? widget.titleEnglish)
+        : (test['title_en']?.toString().trim().isNotEmpty == true
+            ? test['title_en'].toString()
+            : test['title']?.toString() ?? widget.titleEnglish);
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => TestInstructionsScreen(
           testId: test['id'].toString(),
-          testTitle: test['title']?.toString() ?? widget.titleEnglish,
+          testTitle: localizedTitle,
           examName: test['original_exam_name']?.toString() ?? widget.titleEnglish,
           description: test['description']?.toString() ?? '',
           durationMinutes: _toInt(test['duration_minutes']),
@@ -182,6 +190,8 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
         ),
       ),
     );
+    if (!mounted) return;
+    setState(() => _testsFuture = _loadTests());
   }
 
   Widget _metric(IconData icon, String value, String label) {
@@ -201,7 +211,13 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
   }
 
   Widget _testCard(Map<String, dynamic> test, dynamic language) {
-    final title = test['title']?.toString() ?? widget.titleEnglish;
+    final title = language.isHindi
+        ? (test['title_hi']?.toString().trim().isNotEmpty == true
+            ? test['title_hi'].toString()
+            : test['title']?.toString() ?? widget.titleEnglish)
+        : (test['title_en']?.toString().trim().isNotEmpty == true
+            ? test['title_en'].toString()
+            : test['title']?.toString() ?? widget.titleEnglish);
     final questions = _toInt(test['total_questions']);
     final duration = _toInt(test['duration_minutes']);
     final marks = _toInt(test['total_marks']);
