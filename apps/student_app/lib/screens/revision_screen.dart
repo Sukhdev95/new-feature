@@ -23,6 +23,8 @@ class _RevisionScreenState extends State<RevisionScreen> {
   Color get pageBackground => context.tk.background;
 
   late Future<Map<String, dynamic>> revisionFuture;
+  Map<String, dynamic>? _cachedData;
+  final Map<String, Map<String, dynamic>> _sessionImprovedItems = {};
   String selectedFilter = 'all';
   String? selectedSubjectId;
   String? selectedTopicId;
@@ -43,24 +45,38 @@ class _RevisionScreenState extends State<RevisionScreen> {
     super.dispose();
   }
 
-  // Secure RPC से केवल Logged-in Student की Latest Revision Queue लें।
+  // Secure RPC से केवल Logged-in Student की पूरी Revision Queue एक बार लाएँ
+  // ताकि Hero Box / Filter बदलने पर स्क्रीन सफेद (refresh/flash) न हो।
   Future<Map<String, dynamic>> loadRevision() async {
     final response = await Supabase.instance.client.rpc(
       'get_student_revision_questions',
       params: {
-        'p_filter': selectedFilter,
-        'p_subject_id': selectedSubjectId,
-        'p_topic_id': selectedTopicId,
+        'p_filter': 'all',
+        'p_subject_id': null,
+        'p_topic_id': null,
       },
     );
 
-    return Map<String, dynamic>.from(response as Map);
+    final parsed = Map<String, dynamic>.from(response as Map);
+    _cachedData = parsed;
+    return parsed;
   }
 
   Future<void> _reload() async {
     final nextFuture = loadRevision();
-    setState(() => revisionFuture = nextFuture);
+    setState(() {
+      _sessionImprovedItems.clear();
+      revisionFuture = nextFuture;
+    });
     await nextFuture;
+  }
+
+  void _markSessionImproved(Map<String, dynamic> question) {
+    final qId = question['question_id']?.toString() ?? '';
+    if (qId.isEmpty || _sessionImprovedItems.containsKey(qId)) return;
+    setState(() {
+      _sessionImprovedItems[qId] = Map<String, dynamic>.from(question);
+    });
   }
 
   Future<Map<String, dynamic>> _recordAnswer(
@@ -146,21 +162,57 @@ class _RevisionScreenState extends State<RevisionScreen> {
       body: FutureBuilder<Map<String, dynamic>>(
         future: revisionFuture,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              _cachedData == null) {
             return Center(child: CircularProgressIndicator(color: navy));
           }
 
-          if (snapshot.hasError) {
+          if (snapshot.hasError && _cachedData == null) {
             return _errorState(language);
           }
 
-          final data = snapshot.data ?? {};
-          final items = List<Map<String, dynamic>>.from(data['items'] ?? []);
+          final data = snapshot.data ?? _cachedData ?? {};
+          final allItems = List<Map<String, dynamic>>.from(data['items'] ?? []);
+          final serverMasteredItems =
+              List<Map<String, dynamic>>.from(data['mastered_items'] ?? []);
           final wrongCount = (data['wrong_count'] as num?)?.toInt() ?? 0;
           final unansweredCount =
               (data['unanswered_count'] as num?)?.toInt() ?? 0;
-          final masteredCount =
+          final baseMasteredCount =
               (data['mastered_count'] as num?)?.toInt() ?? 0;
+          final masteredCount = baseMasteredCount + _sessionImprovedItems.length;
+
+          // चुने हुए Hero / Chip Filter के अनुसार तुरंत (बिना Network Reload) प्रश्न छाँटें।
+          final List<Map<String, dynamic>> items;
+          if (selectedFilter == 'wrong') {
+            items = allItems
+                .where((item) =>
+                    item['revision_status'] != 'unanswered' &&
+                    item['revision_status'] != 'mastered')
+                .toList();
+          } else if (selectedFilter == 'unanswered') {
+            items = allItems
+                .where((item) => item['revision_status'] == 'unanswered')
+                .toList();
+          } else if (selectedFilter == 'mastered') {
+            final combined = <String, Map<String, dynamic>>{};
+            for (final item in serverMasteredItems) {
+              final id = item['question_id']?.toString() ?? '';
+              if (id.isNotEmpty) combined[id] = item;
+            }
+            for (final item in allItems) {
+              if (item['revision_status'] == 'mastered') {
+                final id = item['question_id']?.toString() ?? '';
+                if (id.isNotEmpty) combined[id] = item;
+              }
+            }
+            for (final entry in _sessionImprovedItems.entries) {
+              combined[entry.key] = entry.value;
+            }
+            items = combined.values.toList();
+          } else {
+            items = allItems;
+          }
 
           // Subject और Topic विकल्प वर्तमान Queue के वास्तविक Data से बनें।
           final subjectMap = <String, String>{};
@@ -205,6 +257,13 @@ class _RevisionScreenState extends State<RevisionScreen> {
             return subjectMatches && topicMatches && searchMatches;
           }).toList();
 
+          final sectionTitle = switch (selectedFilter) {
+            'wrong' => language.text(hi: 'गलत उत्तर वाले प्रश्न', en: 'Wrong Questions'),
+            'unanswered' => language.text(hi: 'छोड़े गए प्रश्न', en: 'Skipped Questions'),
+            'mastered' => language.text(hi: 'सुधारे गए प्रश्न', en: 'Improved Questions'),
+            _ => language.text(hi: 'दोहराने के लिए प्रश्न', en: 'Questions to revise'),
+          };
+
           return RefreshIndicator(
             color: navy,
             onRefresh: _reload,
@@ -234,10 +293,7 @@ class _RevisionScreenState extends State<RevisionScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        language.text(
-                          hi: 'दोहराने के लिए प्रश्न',
-                          en: 'Questions to revise',
-                        ),
+                        sectionTitle,
                         style: TextStyle(
                           color: navy,
                           fontSize: 16,
@@ -259,7 +315,6 @@ class _RevisionScreenState extends State<RevisionScreen> {
                             selectedFilter = 'all';
                             selectedSubjectId = null;
                             selectedTopicId = null;
-                            revisionFuture = loadRevision();
                           });
                         },
                         child: Text(
@@ -282,17 +337,23 @@ class _RevisionScreenState extends State<RevisionScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                if (visibleItems.isEmpty)
+                if (visibleItems.isEmpty && selectedFilter == 'mastered' && searchQuery.isEmpty)
+                  _improvedSummaryCard(language, masteredCount)
+                else if (visibleItems.isEmpty)
                   _emptyState(language)
                 else
                   ...visibleItems.asMap().entries.map((entry) {
+                    final qId = entry.value['question_id']?.toString() ?? '';
                     return _RevisionQuestionCard(
-                      key: ValueKey(entry.value['question_id']),
+                      key: ValueKey(qId),
                       question: entry.value,
                       index: entry.key + 1,
                       isHindi: isHindi,
                       fontScale: _fontScale,
+                      isImproved: _sessionImprovedItems.containsKey(qId) ||
+                          entry.value['revision_status'] == 'mastered',
                       onSubmit: _recordAnswer,
+                      onImproved: () => _markSessionImproved(entry.value),
                     );
                   }),
                 const SizedBox(height: 8),
@@ -310,7 +371,6 @@ class _RevisionScreenState extends State<RevisionScreen> {
       selectedFilter = selectedFilter == filterKey ? 'all' : filterKey;
       selectedSubjectId = null;
       selectedTopicId = null;
-      revisionFuture = loadRevision();
     });
   }
 
@@ -378,10 +438,8 @@ class _RevisionScreenState extends State<RevisionScreen> {
                 language.text(hi: 'सुधारे', en: 'Improved'),
                 context.tk.successSoft,
                 isLast: true,
-                isSelected: false,
-                onTap: selectedFilter == 'all'
-                    ? null
-                    : () => _toggleSummaryFilter(selectedFilter),
+                isSelected: selectedFilter == 'mastered',
+                onTap: () => _toggleSummaryFilter('mastered'),
               ),
             ],
           ),
@@ -455,6 +513,7 @@ class _RevisionScreenState extends State<RevisionScreen> {
       ('all', language.text(hi: 'सभी', en: 'All')),
       ('wrong', language.text(hi: 'गलत उत्तर', en: 'Wrong')),
       ('unanswered', language.text(hi: 'अनुत्तरित', en: 'Unanswered')),
+      ('mastered', language.text(hi: 'सुधारे', en: 'Improved')),
     ];
 
     return SingleChildScrollView(
@@ -472,7 +531,6 @@ class _RevisionScreenState extends State<RevisionScreen> {
                   selectedFilter = filter.$1;
                   selectedSubjectId = null;
                   selectedTopicId = null;
-                  revisionFuture = loadRevision();
                 });
               },
               selectedColor: context.tk.primarySoft,
@@ -595,7 +653,80 @@ class _RevisionScreenState extends State<RevisionScreen> {
     );
   }
 
+  Widget _improvedSummaryCard(dynamic language, int masteredCount) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.tk.success.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.verified_rounded, color: context.tk.success, size: 46),
+          const SizedBox(height: 10),
+          Text(
+            masteredCount > 0
+                ? language.text(
+                    hi: 'शाबाश! आपने कुल $masteredCount प्रश्न सुधार लिए हैं।',
+                    en: 'Great job! You have improved $masteredCount questions.',
+                  )
+                : language.text(
+                    hi: 'अभी कोई प्रश्न सुधारा नहीं गया है।',
+                    en: 'No improved questions yet.',
+                  ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: navy,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            masteredCount > 0
+                ? language.text(
+                    hi: 'सही हल किए गए प्रश्न रिवीज़न कतार से हटा दिए जाते हैं ताकि आप केवल गलत और छोड़े गए प्रश्नों पर ध्यान दे सकें। इस सत्र में सुधारे गए प्रश्न यहीं दिखाई देंगे।',
+                    en: 'Mastered questions are cleared from the pending revision queue so you can focus on wrong and skipped ones. Questions you improve in this session appear right here.',
+                  )
+                : language.text(
+                    hi: 'रिवीज़न में किसी गलत या छोड़े गए प्रश्न का सही उत्तर देने पर वह यहाँ जुड़ जाएगा।',
+                    en: 'Answer any wrong or skipped question correctly in Revision Hub to see your progress here.',
+                  ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: context.tk.textSecondary,
+              fontSize: 12,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: () {
+              setState(() {
+                selectedFilter = 'all';
+                selectedSubjectId = null;
+                selectedTopicId = null;
+              });
+            },
+            icon: const Icon(Icons.list_alt_rounded, size: 17),
+            label: Text(
+              language.text(
+                hi: 'सभी रिवीज़न प्रश्न देखें',
+                en: 'View All Revision Questions',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _emptyState(dynamic language) {
+    final hasFilter = selectedFilter != 'all' ||
+        selectedSubjectId != null ||
+        selectedTopicId != null ||
+        _searchController.text.trim().isNotEmpty;
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -608,10 +739,15 @@ class _RevisionScreenState extends State<RevisionScreen> {
           Icon(Icons.task_alt_rounded, color: context.tk.success, size: 45),
           const SizedBox(height: 10),
           Text(
-            language.text(
-              hi: 'अभी Revision के लिए कोई प्रश्न नहीं है।',
-              en: 'No questions need revision right now.',
-            ),
+            hasFilter
+                ? language.text(
+                    hi: 'इस फ़िल्टर में कोई प्रश्न नहीं है।',
+                    en: 'No questions match this filter.',
+                  )
+                : language.text(
+                    hi: 'अभी Revision के लिए कोई प्रश्न नहीं है।',
+                    en: 'No questions need revision right now.',
+                  ),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: navy,
@@ -621,13 +757,35 @@ class _RevisionScreenState extends State<RevisionScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            language.text(
-              hi: 'टेस्ट पूरा करने के बाद गलत और छोड़े गए प्रश्न यहाँ दिखाई देंगे।',
-              en: 'Incorrect and skipped questions will appear here after you submit a test.',
-            ),
+            hasFilter
+                ? language.text(
+                    hi: 'बाकी सभी प्रश्न देखने के लिए फ़िल्टर हटाएँ।',
+                    en: 'Clear filters to view all revision questions.',
+                  )
+                : language.text(
+                    hi: 'टेस्ट पूरा करने के बाद गलत और छोड़े गए प्रश्न यहाँ दिखाई देंगे।',
+                    en: 'Incorrect and skipped questions will appear here after you submit a test.',
+                  ),
             textAlign: TextAlign.center,
             style: TextStyle(color: context.tk.textSecondary, fontSize: 12),
           ),
+          if (hasFilter) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () {
+                _searchController.clear();
+                setState(() {
+                  selectedFilter = 'all';
+                  selectedSubjectId = null;
+                  selectedTopicId = null;
+                });
+              },
+              icon: const Icon(Icons.filter_alt_off_rounded, size: 17),
+              label: Text(
+                language.text(hi: 'सभी प्रश्न दिखाएँ', en: 'Show All Questions'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -695,7 +853,9 @@ class _RevisionQuestionCard extends StatefulWidget {
   final int index;
   final bool isHindi;
   final double fontScale;
+  final bool isImproved;
   final Future<Map<String, dynamic>> Function(String, String) onSubmit;
+  final VoidCallback? onImproved;
 
   const _RevisionQuestionCard({
     super.key,
@@ -703,7 +863,9 @@ class _RevisionQuestionCard extends StatefulWidget {
     required this.index,
     required this.isHindi,
     this.fontScale = 1.0,
+    this.isImproved = false,
     required this.onSubmit,
+    this.onImproved,
   });
 
   @override
@@ -745,6 +907,9 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
       );
       if (!mounted) return;
       setState(() => answerResult = result);
+      if (result['is_correct'] == true) {
+        widget.onImproved?.call();
+      }
     } catch (error) {
       debugPrint('REVISION CHECK ERROR: $error');
       if (!mounted) return;
@@ -813,7 +978,12 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
                 ),
               ),
               const Spacer(),
-              if (question['revision_status'] == 'unanswered')
+              if (widget.isImproved)
+                _statusPill(
+                  widget.isHindi ? 'सुधारा गया' : 'Improved',
+                  this.context.tk.success,
+                )
+              else if (question['revision_status'] == 'unanswered')
                 _statusPill(
                   widget.isHindi ? 'छोड़ा गया' : 'Skipped',
                   this.context.tk.warning,

@@ -150,6 +150,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
   // हर बार Test खोलने पर नया Attempt शुरू करें
   Future<void> initializeTestAttempt() async {
+    if (mounted && attemptInitializationError != null) {
+      setState(() {
+        attemptInitializationError = null;
+      });
+    }
     try {
       final supabase = Supabase.instance.client;
       final currentUser = supabase.auth.currentUser;
@@ -614,17 +619,38 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     });
   }
 
+  // बिना सक्रिय Attempt या Error स्थिति में सीधे पिछली Screen पर लौटें।
+  void _exitScreenDirectly() {
+    testTimer?.cancel();
+    _questionLanguageHintEntry?.remove();
+    _questionLanguageHintEntry = null;
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _clearLocalSubmissionKey() async {
+    try {
+      final currentUser = Supabase.instance.client.auth.currentUser;
+      if (currentUser == null) return;
+      final prefs = await SharedPreferences.getInstance();
+      final storageKey =
+          'testkosh_submission_${currentUser.id}_${widget.testId}';
+      if (prefs.getString(storageKey) == currentIdempotencyKey) {
+        await prefs.remove(storageKey);
+      }
+    } catch (error) {
+      debugPrint('CLEAR LOCAL KEY ERROR: $error');
+    }
+  }
+
   // Test से बाहर जाने से पहले Confirmation दिखाएँ
   void showExitConfirmation() {
     if (isSubmitting) return;
 
-    // Attempt तैयार होने से पहले Exit न होने दें
+    // यदि Attempt अभी शुरू नहीं हुआ है (जैसे Offline/Error/Loading), तो सीधे Back जाने दें।
     if (!isAttemptReady || currentAttemptId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Test तैयार हो रहा है। कृपया प्रतीक्षा करें।'),
-        ),
-      );
+      _exitScreenDirectly();
       return;
     }
 
@@ -648,66 +674,44 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
               // Dialog बंद करें
               Navigator.pop(dialogContext);
 
-              // Database में Attempt Cancel करें
+              // Timer तुरंत रोकें
+              testTimer?.cancel();
+
+              // Database में Attempt Cancel करें (Offline होने पर भी User को फँसने न दें)
               try {
-                // पहले चल रहे Auto-Save Requests पूरे होने दें
                 try {
-                  await saveQueue;
+                  await saveQueue.timeout(const Duration(seconds: 3));
                 } catch (saveError) {
                   debugPrint('EXIT AUTO-SAVE ERROR: $saveError');
                 }
 
                 final attemptId = currentAttemptId;
-
-                if (attemptId == null) {
-                  throw Exception('Active Attempt ID उपलब्ध नहीं है।');
+                if (attemptId != null) {
+                  await Supabase.instance.client.rpc(
+                    'cancel_test_attempt',
+                    params: {
+                      'p_attempt_id': attemptId,
+                    },
+                  ).timeout(const Duration(seconds: 6));
                 }
 
-                await Supabase.instance.client.rpc(
-                  'cancel_test_attempt',
-                  params: {
-                    'p_attempt_id': attemptId,
-                  },
-                );
+                await _clearLocalSubmissionKey();
 
                 if (!mounted) return;
-
-                // Timer बंद करें
-                testTimer?.cancel();
-
-                // Local Submission Key हटाएँ
-                final currentUser =
-                    Supabase.instance.client.auth.currentUser;
-
-                if (currentUser != null) {
-                  final prefs = await SharedPreferences.getInstance();
-
-                  final storageKey =
-                      'testkosh_submission_${currentUser.id}_${widget.testId}';
-
-                  // केवल इसी Attempt की Key हटाएँ
-                  if (prefs.getString(storageKey) ==
-                      currentIdempotencyKey) {
-                    await prefs.remove(storageKey);
-                  }
-                }
-
-                if (!mounted) return;
-
-                // Home / पिछली Screen पर जाएँ
-                Navigator.of(context).pop();
+                _exitScreenDirectly();
               } catch (error) {
                 debugPrint('ATTEMPT CANCEL ERROR: $error');
+                await _clearLocalSubmissionKey();
 
                 if (!mounted) return;
-
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
+                  const SnackBar(
                     content: Text(
-                      'Test Cancel नहीं हो पाया: $error',
+                      'नेटवर्क न होने के कारण आप सीधे Test से बाहर आ गए हैं।',
                     ),
                   ),
                 );
+                _exitScreenDirectly();
               }
             },
             child: Text(
@@ -1439,21 +1443,59 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
             return Center(
               child: attemptInitializationError == null
                   ? const CircularProgressIndicator()
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text('Test शुरू नहीं हो सका।'),
-                        const SizedBox(height: 10),
-                        Text(
-                          attemptInitializationError!,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 10),
-                        ElevatedButton(
-                          onPressed: initializeTestAttempt,
-                          child: Text('Retry'),
-                        ),
-                      ],
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            size: 48,
+                            color: this.context.tk.textMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Test शुरू नहीं हो सका।',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              color: this.context.tk.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            attemptInitializationError!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: this.context.tk.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _exitScreenDirectly,
+                                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                                label: const Text('वापस जाएँ'),
+                              ),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  setState(() {
+                                    questionsFuture = loadQuestions();
+                                  });
+                                  initializeTestAttempt();
+                                },
+                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
             );
           }
@@ -1495,14 +1537,27 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           color: this.context.tk.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      ElevatedButton(
-                        onPressed: () {
-                          setState(() {
-                            questionsFuture = loadQuestions();
-                          });
-                        },
-                        child: Text('Retry'),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _exitScreenDirectly,
+                            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                            label: const Text('वापस जाएँ'),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                questionsFuture = loadQuestions();
+                              });
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Retry'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1514,8 +1569,31 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
             // कोई Question उपलब्ध नहीं है
             if (questions.isEmpty) {
-              return const Center(
-                child: Text('इस Test में अभी कोई Question उपलब्ध नहीं है।'),
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.quiz_outlined,
+                        size: 48,
+                        color: this.context.tk.textMuted,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'इस Test में अभी कोई Question उपलब्ध नहीं है।',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: _exitScreenDirectly,
+                        icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                        label: const Text('वापस जाएँ'),
+                      ),
+                    ],
+                  ),
+                ),
               );
             }
 
