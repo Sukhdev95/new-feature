@@ -219,11 +219,15 @@ export default function TestsPage() {
   }
 
   useEffect(() => {
-    if (!selectedTest) {
-      setReadiness(emptyReadiness)
-      return
+    const activeTest = tests.find(test => test.id === selectedTestId) ?? null
+    if (!activeTest) {
+      let active = true
+      Promise.resolve().then(() => {
+        if (active) setReadiness(emptyReadiness)
+      })
+      return () => { active = false }
     }
-    void checkReadiness(selectedTest, true).catch(() => setReadiness(emptyReadiness))
+    void checkReadiness(activeTest, true).catch(() => setReadiness(emptyReadiness))
   }, [selectedTestId, tests])
 
   function startCreate(category: BankCategory) {

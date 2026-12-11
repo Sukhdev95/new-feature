@@ -22,6 +22,8 @@ const CATEGORY_CARDS: { id: BankCategory; title: string; subtitle: string; icon:
   { id: 'daily_quiz', title: 'Daily Quiz', subtitle: 'Daily Quiz Tests', icon: '📅' },
 ]
 
+const CURRENT_YEAR = new Date().getFullYear()
+
 function categoryTestType(category: BankCategory) {
   if (category === 'pyq') return 'pyq'
   if (category === 'mcq') return 'practice_test'
@@ -176,7 +178,7 @@ export function CreateCategoryTestForm({ category, initialFolderName = '', onCan
             <input style={fieldStyle} value={examName} onChange={event => setExamName(event.target.value)} required disabled={saving} placeholder="CET, RAS, REET, Rajasthan Police..." />
           </label>
           <label style={labelStyle}>Exam Year
-            <input style={fieldStyle} type="number" min="1900" max={new Date().getFullYear()} value={examYear} onChange={event => setExamYear(event.target.value)} disabled={saving} placeholder="2024" />
+            <input style={fieldStyle} type="number" min="1900" max={CURRENT_YEAR} value={examYear} onChange={event => setExamYear(event.target.value)} disabled={saving} placeholder="2024" />
           </label>
           <label style={labelStyle}>Shift / Paper
             <input style={fieldStyle} value={examShift} onChange={event => setExamShift(event.target.value)} disabled={saving} placeholder="Shift 1 / Paper 2" />

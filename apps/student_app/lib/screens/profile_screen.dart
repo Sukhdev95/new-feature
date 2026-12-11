@@ -233,6 +233,201 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _openChangePasswordDialog() async {
+    final language = LanguageService.of(context);
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+
+    final newPasswordController = TextEditingController();
+    final confirmPasswordController = TextEditingController();
+
+    bool showNewPassword = false;
+    bool showConfirmPassword = false;
+    bool isSaving = false;
+    String? errorText;
+
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                language.text(hi: 'पासवर्ड बदलें', en: 'Change Password'),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: newPasswordController,
+                      obscureText: !showNewPassword,
+                      decoration: InputDecoration(
+                        labelText: language.text(
+                          hi: 'नया पासवर्ड',
+                          en: 'New Password',
+                        ),
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setDialogState(() {
+                              showNewPassword = !showNewPassword;
+                            });
+                          },
+                          icon: Icon(
+                            showNewPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmPasswordController,
+                      obscureText: !showConfirmPassword,
+                      decoration: InputDecoration(
+                        labelText: language.text(
+                          hi: 'नए पासवर्ड की पुष्टि करें',
+                          en: 'Confirm New Password',
+                        ),
+                        prefixIcon: const Icon(Icons.lock_reset_rounded),
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setDialogState(() {
+                              showConfirmPassword = !showConfirmPassword;
+                            });
+                          },
+                          icon: Icon(
+                            showConfirmPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (errorText != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorText!,
+                        style: TextStyle(
+                          color: this.context.tk.error,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isSaving ? null : () => Navigator.pop(dialogContext, false),
+                  child: Text(language.text(hi: 'रद्द करें', en: 'Cancel')),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final newPassword = newPasswordController.text;
+                          final confirmPassword = confirmPasswordController.text;
+
+                          if (newPassword.length < 6) {
+                            setDialogState(() {
+                              errorText = language.text(
+                                hi: 'नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।',
+                                en: 'New password must be at least 6 characters long.',
+                              );
+                            });
+                            return;
+                          }
+                          if (newPassword != confirmPassword) {
+                            setDialogState(() {
+                              errorText = language.text(
+                                hi: 'दोनों पासवर्ड एक जैसे होने चाहिए।',
+                                en: 'Both passwords must match.',
+                              );
+                            });
+                            return;
+                          }
+
+                          setDialogState(() {
+                            isSaving = true;
+                            errorText = null;
+                          });
+
+                          try {
+                            await supabase.auth.updateUser(
+                              UserAttributes(password: newPassword),
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } on AuthException catch (error) {
+                            final msg = error.message.toLowerCase();
+                            setDialogState(() {
+                              isSaving = false;
+                              if (msg.contains('same password') ||
+                                  msg.contains('different from the old password')) {
+                                errorText = language.text(
+                                  hi: 'नया पासवर्ड पुराने पासवर्ड से अलग होना चाहिए।',
+                                  en: 'New password must be different from your current password.',
+                                );
+                              } else if (msg.contains('rate limit') ||
+                                  msg.contains('too many requests')) {
+                                errorText = language.text(
+                                  hi: 'बहुत अधिक प्रयास हो गए हैं। कृपया थोड़ी देर बाद प्रयास करें।',
+                                  en: 'Too many attempts. Please wait a moment and try again.',
+                                );
+                              } else {
+                                errorText = language.text(
+                                  hi: 'पासवर्ड अपडेट नहीं हो पाया। कृपया पुनः लॉगिन करके प्रयास करें।',
+                                  en: 'Could not update password. Please sign in again and retry.',
+                                );
+                              }
+                            });
+                          } catch (_) {
+                            setDialogState(() {
+                              isSaving = false;
+                              errorText = language.text(
+                                hi: 'पासवर्ड अपडेट नहीं हो पाया। कृपया इंटरनेट जांचें।',
+                                en: 'Could not update password. Please check your connection.',
+                              );
+                            });
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(language.text(hi: 'अपडेट करें', en: 'Update')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    newPasswordController.dispose();
+    confirmPasswordController.dispose();
+
+    if (changed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            language.text(
+              hi: 'पासवर्ड सफलतापूर्वक बदल दिया गया।',
+              en: 'Password updated successfully.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   // GitHub Pages पर प्रकाशित TestKosh Legal Pages खोलें।
   static const String _legalBaseUrl =
       'https://sukhdev95.github.io/testkosh-legal/';
@@ -336,13 +531,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         (route) => false,
       );
-    } on AuthException catch (error) {
+    } on AuthException catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
+          SnackBar(
+            content: Text(
+              language.text(
+                hi: 'लॉगआउट नहीं हो पाया। कृपया पुनः प्रयास करें।',
+                en: 'Could not log out. Please try again.',
+              ),
+            ),
+          ),
         );
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -592,6 +794,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Icons.email_outlined,
                       language.text(hi: 'ईमेल पता', en: 'Email Address'),
                       email,
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _openChangePasswordDialog,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        child: Row(
+                          children: [
+                            Container(
+                              height: 40,
+                              width: 40,
+                              decoration: BoxDecoration(
+                                color: tk.primarySoft,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.lock_reset_rounded,
+                                color: tk.primary,
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    language.text(
+                                      hi: 'पासवर्ड बदलें',
+                                      en: 'Change Password',
+                                    ),
+                                    style: TextStyle(
+                                      color: tk.textPrimary,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    language.text(
+                                      hi: 'अपने खाते का पासवर्ड सुरक्षित रूप से अपडेट करें',
+                                      en: 'Update your account password securely',
+                                    ),
+                                    style: TextStyle(
+                                      color: tk.textMuted,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: tk.textMuted,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),

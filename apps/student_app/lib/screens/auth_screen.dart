@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
@@ -7,6 +6,7 @@ import 'home_screen.dart';
 
 // Firebase Push Notification Service
 import '../services/fcm_service.dart';
+import '../services/language_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -28,6 +28,8 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLoading = false;
   bool _showPassword = false;
   bool _showConfirmPassword = false;
+  bool _needsEmailConfirmation = false;
+  bool _isResendingVerification = false;
 
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
@@ -48,86 +50,218 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  String _friendlyAuthError(String rawMessage, LanguageService language) {
+    final msg = rawMessage.toLowerCase();
+    if (msg.contains('invalid login credentials') ||
+        msg.contains('invalid_credentials')) {
+      return language.text(
+        hi: 'ईमेल या पासवर्ड गलत है। कृपया दोबारा जांचकर प्रयास करें।',
+        en: 'Incorrect email or password. Please check and try again.',
+      );
+    }
+    if (msg.contains('email not confirmed')) {
+      return language.text(
+        hi: 'आपका ईमेल अभी सत्यापित नहीं हुआ है। कृपया ईमेल लिंक खोलें या नीचे से दोबारा भेजें।',
+        en: 'Your email is not verified yet. Open the confirmation link or resend it below.',
+      );
+    }
+    if (msg.contains('user already registered') ||
+        msg.contains('already exists')) {
+      return language.text(
+        hi: 'यह ईमेल पहले से पंजीकृत है। कृपया सीधे लॉगिन करें।',
+        en: 'This email is already registered. Please log in instead.',
+      );
+    }
+    if (msg.contains('password should be at least') ||
+        msg.contains('weak password')) {
+      return language.text(
+        hi: 'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।',
+        en: 'Password must be at least 6 characters long.',
+      );
+    }
+    if (msg.contains('rate limit') ||
+        msg.contains('too many requests') ||
+        msg.contains('for security purposes') ||
+        msg.contains('over_email_send_rate_limit')) {
+      return language.text(
+        hi: 'बहुत अधिक प्रयास हो गए हैं। कृपया कुछ देर बाद पुनः प्रयास करें।',
+        en: 'Too many attempts. Please wait a moment and try again.',
+      );
+    }
+    if (msg.contains('network') ||
+        msg.contains('socket') ||
+        msg.contains('failed host lookup') ||
+        msg.contains('connection')) {
+      return language.text(
+        hi: 'इंटरनेट कनेक्शन उपलब्ध नहीं है। कृपया नेटवर्क जांचें।',
+        en: 'No internet connection. Please check your network and try again.',
+      );
+    }
+    return language.text(
+      hi: 'प्रमाणीकरण में समस्या आई। कृपया दोबारा प्रयास करें।',
+      en: 'Authentication failed. Please try again.',
+    );
+  }
+
+  Future<void> _resendVerificationEmail() async {
+    final language = LanguageService.of(context);
+    final email = _emailController.text.trim();
+
+    if (email.isEmpty || !RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email)) {
+      _showMessage(
+        language.text(
+          hi: 'पहले अपना सही ईमेल पता दर्ज करें।',
+          en: 'Please enter a valid email address first.',
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isResendingVerification = true);
+
+    try {
+      await Supabase.instance.client.auth.resend(
+        type: OtpType.signup,
+        email: email,
+        emailRedirectTo: 'testkosh://login-callback/',
+      );
+      if (mounted) {
+        _showMessage(
+          language.text(
+            hi: 'सत्यापन लिंक आपके ईमेल पर दोबारा भेज दिया गया है।',
+            en: 'Verification link has been resent to your email.',
+          ),
+        );
+      }
+    } on AuthException catch (error) {
+      if (mounted) {
+        _showMessage(_friendlyAuthError(error.message, language));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          language.text(
+            hi: 'सत्यापन ईमेल नहीं भेजा जा सका। कृपया बाद में प्रयास करें।',
+            en: 'Could not resend verification email. Please try again later.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isResendingVerification = false);
+      }
+    }
+  }
+
   Future<void> _submitForm() async {
     if (!_formKey.currentState!.validate()) return;
+    final language = LanguageService.of(context);
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _needsEmailConfirmation = false;
+    });
 
     try {
       final supabase = Supabase.instance.client;
 
-if (_isLogin) {
-  // Student Login
-  await supabase.auth.signInWithPassword(
-    email: _emailController.text.trim(),
-    password: _passwordController.text,
-  );
+      if (_isLogin) {
+        // Student Login
+        await supabase.auth.signInWithPassword(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
 
-  // Login सफल होने के बाद FCM Initialize करें।
-  // इससे Device Token Supabase में Save होगा।
-  await FcmService.instance.initialize();
+        // Login सफल होने के बाद FCM Initialize करें।
+        // इससे Device Token Supabase में Save होगा।
+        await FcmService.instance.initialize();
 
-  if (!mounted) return;
+        if (!mounted) return;
 
-  _showMessage('Login successful!');
+        _showMessage(
+          language.text(
+            hi: 'लॉगिन सफल रहा!',
+            en: 'Login successful!',
+          ),
+        );
 
-  Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => HomeScreen()),
-    (route) => false,
-  );
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    FcmService.instance.consumePendingNotificationNavigation();
-  });
-} else {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => HomeScreen()),
+          (route) => false,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          FcmService.instance.consumePendingNotificationNavigation();
+        });
+      } else {
         // Student Registration
         final response = await supabase.auth.signUp(
           email: _emailController.text.trim(),
           password: _passwordController.text,
-          
+
           // Email Verification के बाद App पर वापस आने का URL
           emailRedirectTo: 'testkosh://login-callback/',
-          
+
           // Student की जानकारी Supabase में सेव होगी
           data: {
             'full_name': _nameController.text.trim(),
-          
             'mobile_number': _mobileController.text.trim(),
           },
         );
 
         if (!mounted) return;
 
-    if (response.session != null) {
-      // Registration के साथ Session मिल गया है।
-      // अब Firebase Notification Initialize करें।
-      await FcmService.instance.initialize();
+        if (response.session != null) {
+          // Registration के साथ Session मिल गया है।
+          // अब Firebase Notification Initialize करें।
+          await FcmService.instance.initialize();
 
-      if (!mounted) return;
+          if (!mounted) return;
 
-      _showMessage('Registration successful!');
+          _showMessage(
+            language.text(
+              hi: 'रजिस्ट्रेशन सफल रहा!',
+              en: 'Registration successful!',
+            ),
+          );
 
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => HomeScreen()),
-        (route) => false,
-      );
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        FcmService.instance.consumePendingNotificationNavigation();
-      });
-    } else {
-      // Email Verification जरूरी है।
-      // Verification के बाद Login करने पर FCM Initialize होगा।
-      _showMessage(
-        'Registration successful! Email पर भेजे गए confirmation link को खोलें।',
-      );
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => HomeScreen()),
+            (route) => false,
+          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            FcmService.instance.consumePendingNotificationNavigation();
+          });
+        } else {
+          // Email Verification जरूरी है।
+          // Verification के बाद Login करने पर FCM Initialize होगा।
+          _showMessage(
+            language.text(
+              hi: 'रजिस्ट्रेशन सफल! ईमेल पर भेजे गए कन्फर्मेशन लिंक को खोलें।',
+              en: 'Registration successful! Open the confirmation link sent to your email.',
+            ),
+          );
 
-      setState(() => _isLogin = true);
-    }
+          setState(() {
+            _isLogin = true;
+            _needsEmailConfirmation = true;
+          });
+        }
       }
     } on AuthException catch (error) {
-      if (mounted) _showMessage(error.message);
-    } catch (error) {
       if (mounted) {
-        _showMessage('कुछ समस्या हुई। कृपया दोबारा प्रयास करें।');
+        if (_isLogin && error.message.toLowerCase().contains('email not confirmed')) {
+          setState(() => _needsEmailConfirmation = true);
+        }
+        _showMessage(_friendlyAuthError(error.message, language));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          language.text(
+            hi: 'कुछ समस्या हुई। कृपया इंटरनेट जांचकर दोबारा प्रयास करें।',
+            en: 'Something went wrong. Please check your connection and try again.',
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -137,10 +271,16 @@ if (_isLogin) {
   }
 
   Future<void> _forgotPassword() async {
+    final language = LanguageService.of(context);
     final email = _emailController.text.trim();
 
-    if (email.isEmpty || !email.contains('@')) {
-      _showMessage('पहले अपना सही Email दर्ज करें।');
+    if (email.isEmpty || !RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email)) {
+      _showMessage(
+        language.text(
+          hi: 'पहले अपना सही ईमेल पता दर्ज करें।',
+          en: 'Please enter a valid email address first.',
+        ),
+      );
       return;
     }
 
@@ -148,12 +288,26 @@ if (_isLogin) {
       await Supabase.instance.client.auth.resetPasswordForEmail(email);
 
       if (mounted) {
-        _showMessage('Password reset link आपके Email पर भेज दिया गया है।');
+        _showMessage(
+          language.text(
+            hi: 'पासवर्ड रीसेट लिंक आपके ईमेल पर भेज दिया गया है।',
+            en: 'A password reset link has been sent to your email.',
+          ),
+        );
       }
     } on AuthException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (mounted) {
+        _showMessage(_friendlyAuthError(error.message, language));
+      }
     } catch (_) {
-      if (mounted) _showMessage('Password reset नहीं हो पाया।');
+      if (mounted) {
+        _showMessage(
+          language.text(
+            hi: 'पासवर्ड रीसेट लिंक नहीं भेजा जा सका। कृपया पुनः प्रयास करें।',
+            en: 'Could not send password reset link. Please try again.',
+          ),
+        );
+      }
     }
   }
 
@@ -187,8 +341,11 @@ if (_isLogin) {
 
   @override
   Widget build(BuildContext context) {
+    final tk = context.tk;
+    final language = LanguageService.of(context);
+
     return Scaffold(
-      backgroundColor: this.context.tk.background,
+      backgroundColor: tk.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -210,7 +367,7 @@ if (_isLogin) {
                         decoration: BoxDecoration(
                           // Logo को premium gradient और soft shadow दें।
                           gradient: LinearGradient(
-                            colors: [navy, this.context.tk.primary],
+                            colors: [navy, tk.primary],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -223,7 +380,7 @@ if (_isLogin) {
                             ),
                           ],
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.menu_book_rounded,
                           color: Colors.white,
                           size: 42,
@@ -246,10 +403,13 @@ if (_isLogin) {
                     const SizedBox(height: 5),
 
                     Text(
-                      'Prepare Smart. Achieve More.',
+                      language.text(
+                        hi: 'स्मार्ट तैयारी। बेहतर सफलता।',
+                        en: 'Prepare Smart. Achieve More.',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: this.context.tk.textSecondary,
+                        color: tk.textSecondary,
                         fontSize: 14,
                       ),
                     ),
@@ -257,7 +417,9 @@ if (_isLogin) {
                     const SizedBox(height: 30),
 
                     Text(
-                      _isLogin ? 'Student Login' : 'Create Account',
+                      _isLogin
+                          ? language.text(hi: 'विद्यार्थी लॉगिन', en: 'Student Login')
+                          : language.text(hi: 'नया अकाउंट बनाएँ', en: 'Create Account'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 23,
@@ -270,10 +432,16 @@ if (_isLogin) {
 
                     Text(
                       _isLogin
-                          ? 'अपने अकाउंट में Login करें'
-                          : 'TestKosh पर अपना नया अकाउंट बनाएँ',
+                          ? language.text(
+                              hi: 'अपने अकाउंट में लॉगिन करें',
+                              en: 'Sign in to continue your exam preparation',
+                            )
+                          : language.text(
+                              hi: 'TestKosh पर अपना नया अकाउंट बनाएँ',
+                              en: 'Create your new student account on TestKosh',
+                            ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: this.context.tk.textSecondary),
+                      style: TextStyle(color: tk.textSecondary),
                     ),
 
                     const SizedBox(height: 25),
@@ -284,12 +452,15 @@ if (_isLogin) {
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
                         decoration: _inputDecoration(
-                          label: 'पूरा नाम',
+                          label: language.text(hi: 'पूरा नाम', en: 'Full Name'),
                           icon: Icons.person_outline,
                         ),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'अपना पूरा नाम दर्ज करें';
+                            return language.text(
+                              hi: 'अपना पूरा नाम दर्ज करें',
+                              en: 'Please enter your full name',
+                            );
                           }
                           return null;
                         },
@@ -302,7 +473,7 @@ if (_isLogin) {
                         keyboardType: TextInputType.phone,
                         maxLength: 10,
                         decoration: _inputDecoration(
-                          label: 'मोबाइल नंबर',
+                          label: language.text(hi: 'मोबाइल नंबर', en: 'Mobile Number'),
                           icon: Icons.phone_android,
                           prefixText: '+91 ',
                         ).copyWith(counterText: ''),
@@ -310,7 +481,10 @@ if (_isLogin) {
                           if (value == null ||
                               !RegExp(r'^[6-9][0-9]{9}$')
                                   .hasMatch(value.trim())) {
-                            return 'सही 10 अंकों का मोबाइल नंबर दर्ज करें';
+                            return language.text(
+                              hi: 'सही 10 अंकों का मोबाइल नंबर दर्ज करें',
+                              en: 'Enter a valid 10-digit mobile number',
+                            );
                           }
                           return null;
                         },
@@ -323,14 +497,17 @@ if (_isLogin) {
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       decoration: _inputDecoration(
-                        label: 'Email Address',
+                        label: language.text(hi: 'ईमेल पता', en: 'Email Address'),
                         icon: Icons.email_outlined,
                       ),
                       validator: (value) {
                         if (value == null ||
                             !RegExp(r'^[^@]+@[^@]+\.[^@]+$')
                                 .hasMatch(value.trim())) {
-                          return 'सही Email Address दर्ज करें';
+                          return language.text(
+                            hi: 'सही ईमेल पता दर्ज करें',
+                            en: 'Please enter a valid email address',
+                          );
                         }
                         return null;
                       },
@@ -343,7 +520,7 @@ if (_isLogin) {
                       controller: _passwordController,
                       obscureText: !_showPassword,
                       decoration: _inputDecoration(
-                        label: 'Password',
+                        label: language.text(hi: 'पासवर्ड', en: 'Password'),
                         icon: Icons.lock_outline,
                         suffixIcon: IconButton(
                           onPressed: () {
@@ -360,7 +537,10 @@ if (_isLogin) {
                       ),
                       validator: (value) {
                         if (value == null || value.length < 6) {
-                          return 'Password कम से कम 6 अक्षर का होना चाहिए';
+                          return language.text(
+                            hi: 'पासवर्ड कम से कम 6 अक्षर का होना चाहिए',
+                            en: 'Password must be at least 6 characters',
+                          );
                         }
                         return null;
                       },
@@ -373,13 +553,15 @@ if (_isLogin) {
                         controller: _confirmPasswordController,
                         obscureText: !_showConfirmPassword,
                         decoration: _inputDecoration(
-                          label: 'Confirm Password',
+                          label: language.text(
+                            hi: 'पासवर्ड की पुष्टि करें',
+                            en: 'Confirm Password',
+                          ),
                           icon: Icons.lock_reset,
                           suffixIcon: IconButton(
                             onPressed: () {
                               setState(() {
-                                _showConfirmPassword =
-                                    !_showConfirmPassword;
+                                _showConfirmPassword = !_showConfirmPassword;
                               });
                             },
                             icon: Icon(
@@ -391,7 +573,10 @@ if (_isLogin) {
                         ),
                         validator: (value) {
                           if (value != _passwordController.text) {
-                            return 'दोनों Password एक जैसे होने चाहिए';
+                            return language.text(
+                              hi: 'दोनों पासवर्ड एक जैसे होने चाहिए',
+                              en: 'Both passwords must match',
+                            );
                           }
                           return null;
                         },
@@ -402,13 +587,92 @@ if (_isLogin) {
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: _forgotPassword,
+                          onPressed: _isLoading ? null : _forgotPassword,
                           child: Text(
-                            'Forgot Password?',
+                            language.text(
+                              hi: 'पासवर्ड भूल गए?',
+                              en: 'Forgot Password?',
+                            ),
                             style: TextStyle(color: navy),
                           ),
                         ),
                       ),
+
+                    if (_isLogin && _needsEmailConfirmation) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: tk.accentSoft,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: tk.warning.withValues(alpha: 0.35)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.mark_email_unread_outlined,
+                                  color: tk.warning,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    language.text(
+                                      hi: 'ईमेल सत्यापन बाकी है',
+                                      en: 'Email Verification Pending',
+                                    ),
+                                    style: TextStyle(
+                                      color: tk.warning,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              language.text(
+                                hi: 'लॉगिन से पहले अपने ईमेल इनबॉक्स (या स्पैम फ़ोल्डर) में आए लिंक को खोलें।',
+                                en: 'Open the confirmation link in your email inbox (or spam folder) before signing in.',
+                              ),
+                              style: TextStyle(
+                                color: tk.textSecondary,
+                                fontSize: 12.5,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                onPressed: _isResendingVerification
+                                    ? null
+                                    : _resendVerificationEmail,
+                                icon: _isResendingVerification
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send_rounded, size: 16),
+                                label: Text(
+                                  language.text(
+                                    hi: 'सत्यापन ईमेल दोबारा भेजें',
+                                    en: 'Resend Verification Email',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
 
                     const SizedBox(height: 18),
 
@@ -431,8 +695,10 @@ if (_isLogin) {
                                 color: Colors.white,
                               )
                             : Text(
-                                _isLogin ? 'Login करें' : 'Register करें',
-                                style: TextStyle(
+                                _isLogin
+                                    ? language.text(hi: 'लॉगिन करें', en: 'Login')
+                                    : language.text(hi: 'रजिस्टर करें', en: 'Register'),
+                                style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -448,8 +714,14 @@ if (_isLogin) {
                       children: [
                         Text(
                           _isLogin
-                              ? 'नया अकाउंट नहीं है? '
-                              : 'पहले से अकाउंट है? ',
+                              ? language.text(
+                                  hi: 'नया अकाउंट नहीं है? ',
+                                  en: "Don't have an account? ",
+                                )
+                              : language.text(
+                                  hi: 'पहले से अकाउंट है? ',
+                                  en: 'Already have an account? ',
+                                ),
                         ),
                         TextButton(
                           onPressed: _isLoading
@@ -457,11 +729,14 @@ if (_isLogin) {
                               : () {
                                   setState(() {
                                     _isLogin = !_isLogin;
+                                    _needsEmailConfirmation = false;
                                     _formKey.currentState?.reset();
                                   });
                                 },
                           child: Text(
-                            _isLogin ? 'Register करें' : 'Login करें',
+                            _isLogin
+                                ? language.text(hi: 'रजिस्टर करें', en: 'Register')
+                                : language.text(hi: 'लॉगिन करें', en: 'Login'),
                             style: TextStyle(
                               color: navy,
                               fontWeight: FontWeight.bold,

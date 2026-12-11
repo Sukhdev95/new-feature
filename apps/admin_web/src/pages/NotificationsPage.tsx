@@ -77,6 +77,7 @@ export default function NotificationsPage() {
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'urgent' | 'important' | 'normal'>('all')
   const [expiryFilter, setExpiryFilter] = useState<'all' | 'active' | 'expired'>('all')
   const [sortBy, setSortBy] = useState<'newest' | 'most_reads'>('newest')
+  const [nowTs, setNowTs] = useState(() => Date.now())
 
   // Supabase से Exams और Announcements लोड करें
   async function loadData() {
@@ -112,6 +113,7 @@ export default function NotificationsPage() {
       }
 
       setReadCounts(counts)
+      setNowTs(Date.now())
     } catch (err: any) {
       setError(err.message || 'Data load नहीं हो सका।')
     } finally {
@@ -447,7 +449,7 @@ export default function NotificationsPage() {
       const matchesPriority =
         priorityFilter === 'all' || item.priority === priorityFilter
       const isExpired =
-        item.expires_at !== null && new Date(item.expires_at).getTime() < Date.now()
+        item.expires_at !== null && new Date(item.expires_at).getTime() < nowTs
       const matchesExpiry =
         expiryFilter === 'all' ||
         (expiryFilter === 'expired' ? isExpired : !isExpired)
@@ -731,7 +733,7 @@ export default function NotificationsPage() {
           <div className="step24-search"><Search size={17} /><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Search Hindi/English title or message..." aria-label="Search announcements" />{searchText && <button type="button" onClick={() => setSearchText('')} aria-label="Clear search"><X size={15} /></button>}</div>
           <div className="step24-status-filter"><label htmlFor="notification-status-filter">Status</label><select id="notification-status-filter" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">All Status</option><option value="published">Published</option><option value="scheduled">Scheduled</option><option value="draft">Draft</option><option value="archived">Archived</option></select></div>
           <div className="step24-status-filter"><label htmlFor="notification-priority-filter">Priority</label><select id="notification-priority-filter" value={priorityFilter} onChange={event => setPriorityFilter(event.target.value as 'all' | 'urgent' | 'important' | 'normal')}><option value="all">All Priority</option><option value="urgent">Urgent</option><option value="important">Important</option><option value="normal">Normal</option></select></div>
-          <div className="step24-status-filter"><label htmlFor="notification-expiry-filter">Validity</label><select id="notification-expiry-filter" value={expiryFilter} onChange={event => setExpiryFilter(event.target.value as 'all' | 'active' | 'expired')}><option value="all">All</option><option value="active">Active</option><option value="expired">Expired</option></select></div>
+          <div className="step24-status-filter"><label htmlFor="notification-expiry-filter">Validity</label><select id="notification-expiry-filter" value={expiryFilter} onChange={event => { setNowTs(Date.now()); setExpiryFilter(event.target.value as 'all' | 'active' | 'expired') }}><option value="all">All</option><option value="active">Active</option><option value="expired">Expired</option></select></div>
           <div className="step24-status-filter"><label htmlFor="notification-sort-filter">Sort</label><select id="notification-sort-filter" value={sortBy} onChange={event => setSortBy(event.target.value as 'newest' | 'most_reads')}><option value="newest">Newest</option><option value="most_reads">Most Reads</option></select></div>
           {hasActiveFilters && (
             <button
