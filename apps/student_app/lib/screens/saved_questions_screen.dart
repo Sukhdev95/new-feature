@@ -31,6 +31,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
   String selectedOrigin = 'all'; // all | pyq | practice
   String sortOrder = 'newest'; // newest | oldest
   bool _isHindi = true;
+  double _fontScale = 1.0;
   final Set<String> removingQuestionIds = {};
   final Map<String, String> selectedOptions = {};
   final Map<String, Map<String, dynamic>> checkedResults = {};
@@ -162,6 +163,24 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
               },
               icon: const Icon(Icons.replay_rounded),
             ),
+          IconButton(
+            tooltip: language.text(hi: 'अक्षर छोटे करें', en: 'Decrease font size'),
+            onPressed: _fontScale <= 0.85
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale - 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_decrease_rounded, size: 20),
+          ),
+          IconButton(
+            tooltip: language.text(hi: 'अक्षर बड़े करें', en: 'Increase font size'),
+            onPressed: _fontScale >= 1.35
+                ? null
+                : () => setState(
+                      () => _fontScale = (_fontScale + 0.1).clamp(0.85, 1.35),
+                    ),
+            icon: const Icon(Icons.text_increase_rounded, size: 20),
+          ),
           IconButton(
             tooltip: _isHindi ? 'Switch to English' : 'हिंदी में देखें',
             onPressed: () {
@@ -471,8 +490,8 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
               borderRadius: BorderRadius.circular(10)),
             child: Text('$index', style: TextStyle(color: navy, fontWeight: FontWeight.w800)),
           ),
-          title: Text(text, maxLines: 3, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: context.tk.textPrimary, fontWeight: FontWeight.w700, fontSize: 13, height: 1.4)),
+          title: Text(text, maxLines: 4, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: context.tk.textPrimary, fontWeight: FontWeight.w700, fontSize: 13.5 * _fontScale, height: 1.45)),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(spacing: 6, runSpacing: 5, children: [
@@ -620,7 +639,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                             optionText,
                             style: TextStyle(
                               color: context.tk.textPrimary,
-                              fontSize: 12,
+                              fontSize: 12.5 * _fontScale,
                               height: 1.4,
                             ),
                           ),
@@ -727,7 +746,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                           explanation,
                           style: TextStyle(
                             color: context.tk.textSecondary,
-                            fontSize: 12,
+                            fontSize: 12.5 * _fontScale,
                             height: 1.5,
                           ),
                         ),

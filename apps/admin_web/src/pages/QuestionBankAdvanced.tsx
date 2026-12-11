@@ -1554,14 +1554,32 @@ export default function QuestionBankAdvanced({
         (originFilter === 'unclassified' && !question.question_origin)
 
       const subjectMatch =
-        !reviewMode || !reviewSubjectId || question.subject_id === reviewSubjectId
+        !reviewMode ||
+        !reviewSubjectId ||
+        (reviewSubjectId === '__unmapped__'
+          ? !question.subject_id || !question.topic_id
+          : question.subject_id === reviewSubjectId)
 
       const topicMatch =
-        !reviewMode || !reviewTopicId || question.topic_id === reviewTopicId
+        !reviewMode ||
+        reviewSubjectId === '__unmapped__' ||
+        !reviewTopicId ||
+        question.topic_id === reviewTopicId
 
       return searchMatch && reviewMatch && originMatch && subjectMatch && topicMatch
     })
   }, [questions, search, reviewFilter, originFilter, reviewMode, reviewSubjectId, reviewTopicId])
+
+  const unmappedSubjectTopicCount = useMemo(
+    () => questions.filter(question => !question.subject_id || !question.topic_id).length,
+    [questions],
+  )
+
+  const hasActiveBankFilters =
+    search.trim().length > 0 ||
+    reviewFilter !== 'all' ||
+    originFilter !== 'all' ||
+    Boolean(reviewMode && (reviewSubjectId || reviewTopicId))
 
   // Search या Filter बदलते ही पहली Page पर लौटें।
   useEffect(() => {
@@ -1951,6 +1969,9 @@ export default function QuestionBankAdvanced({
               aria-label="Filter by Subject"
             >
               <option value="">All Subjects</option>
+              <option value="__unmapped__">
+                Unmapped / बिना Subject-Topic ({unmappedSubjectTopicCount})
+              </option>
               {reviewSubjects.map(subject => (
                 <option key={subject.id} value={subject.id}>{subject.name}</option>
               ))}
@@ -1962,7 +1983,7 @@ export default function QuestionBankAdvanced({
                 setReviewTopicId(event.target.value)
                 setSelectedIds([])
               }}
-              disabled={!reviewSubjectId}
+              disabled={!reviewSubjectId || reviewSubjectId === '__unmapped__'}
               aria-label="Filter by Topic"
             >
               <option value="">All Topics</option>
@@ -2009,6 +2030,23 @@ export default function QuestionBankAdvanced({
           <option value="practice">Practice Questions</option>
           <option value="unclassified">Unclassified / Legacy</option>
         </select>
+
+        {hasActiveBankFilters && (
+          <button
+            type="button"
+            className="q-advanced-btn"
+            onClick={() => {
+              setSearch('')
+              setReviewFilter('all')
+              setOriginFilter('all')
+              setReviewSubjectId('')
+              setReviewTopicId('')
+              setSelectedIds([])
+            }}
+          >
+            Reset Filters
+          </button>
+        )}
 
         <button
           type="button"

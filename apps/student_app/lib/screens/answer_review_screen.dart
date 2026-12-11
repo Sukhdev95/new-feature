@@ -31,6 +31,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
   // Summary पर टैप करने पर उसी श्रेणी के प्रश्न दिखाएँ।
   String? _activeFilter;
   bool _onlyMarkedForReview = false;
+  bool _onlyBookmarked = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -749,13 +750,18 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
           final markedCount = questions
               .where((q) => q['is_marked_for_review'] == true)
               .length;
+          final bookmarkedInTestCount = questions.where((q) {
+            final qid = (q['question_id'] ?? q['id'] ?? '').toString();
+            return qid.isNotEmpty && _bookmarkedIds.contains(qid);
+          }).length;
 
           final normalizedQuery = _searchQuery.trim().toLowerCase();
           final hasActiveFilters = _activeFilter != null ||
               _onlyMarkedForReview ||
+              _onlyBookmarked ||
               normalizedQuery.isNotEmpty;
 
-          // चुने हुए Summary Filter, Marked for Review और Search के अनुसार प्रश्न छाँटें।
+          // चुने हुए Summary Filter, Marked for Review, Saved और Search के अनुसार प्रश्न छाँटें।
           final visibleQuestions = questions.where((question) {
             final matchesStatus = switch (_activeFilter) {
               'correct' => question['is_correct'] == true,
@@ -769,6 +775,14 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
             if (_onlyMarkedForReview &&
                 question['is_marked_for_review'] != true) {
               return false;
+            }
+
+            if (_onlyBookmarked) {
+              final qid =
+                  (question['question_id'] ?? question['id'] ?? '').toString();
+              if (qid.isEmpty || !_bookmarkedIds.contains(qid)) {
+                return false;
+              }
             }
 
             if (normalizedQuery.isNotEmpty) {
@@ -1004,6 +1018,42 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                                 _onlyMarkedForReview = selected;
                               }),
                             ),
+                            FilterChip(
+                              selected: _onlyBookmarked,
+                              avatar: Icon(
+                                Icons.bookmarks_rounded,
+                                size: 16,
+                                color: _onlyBookmarked
+                                    ? context.tk.primary
+                                    : context.tk.textMuted,
+                              ),
+                              label: Text(
+                                isHindi
+                                    ? 'सेव किए ($bookmarkedInTestCount)'
+                                    : 'Saved ($bookmarkedInTestCount)',
+                              ),
+                              selectedColor:
+                                  context.tk.primary.withValues(alpha: 0.14),
+                              backgroundColor: context.tk.surface,
+                              labelStyle: TextStyle(
+                                color: _onlyBookmarked
+                                    ? context.tk.primary
+                                    : context.tk.textSecondary,
+                                fontSize: 12,
+                                fontWeight: _onlyBookmarked
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                              side: BorderSide(
+                                color: _onlyBookmarked
+                                    ? context.tk.primary.withValues(alpha: 0.45)
+                                    : context.tk.border,
+                              ),
+                              showCheckmark: false,
+                              onSelected: (selected) => setState(() {
+                                _onlyBookmarked = selected;
+                              }),
+                            ),
                             if (hasActiveFilters)
                               ActionChip(
                                 avatar: Icon(
@@ -1029,6 +1079,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                                   setState(() {
                                     _activeFilter = null;
                                     _onlyMarkedForReview = false;
+                                    _onlyBookmarked = false;
                                     _searchQuery = '';
                                   });
                                 },
@@ -1042,7 +1093,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                                   ? 'प्रत्येक प्रश्न के सही उत्तर और अपनी प्रतिक्रिया देखें।'
                                   : 'Compare your response with the correct answer for each question.')
                               : (isHindi
-                                  ? '${visibleQuestions.length} में से ${questions.length} प्रश्न दिखाए जा रहे हैं।'
+                                  ? '${questions.length} में से ${visibleQuestions.length} प्रश्न दिखाए जा रहे हैं।'
                                   : 'Showing ${visibleQuestions.length} of ${questions.length} questions.'),
                           style: TextStyle(
                             color: context.tk.textSecondary,
@@ -1102,6 +1153,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                             setState(() {
                               _activeFilter = null;
                               _onlyMarkedForReview = false;
+                              _onlyBookmarked = false;
                               _searchQuery = '';
                             });
                           },
