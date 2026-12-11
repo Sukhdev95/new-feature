@@ -891,11 +891,20 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
 
   // Student अपनी तैयारी के अनुसार PYQ, Practice या Mixed चुन सकता है।
   String selectedTestType = 'all';
+  String selectedAttemptFilter = 'all';
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     testsFuture = loadTopicTests();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   // चुने हुए Subject और Topic के सभी Published Tests खोजें।
@@ -1042,6 +1051,33 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
 
       test['original_exam_labels'] = pyqLabels;
       matchingTests.add(test);
+    }
+
+    // Logged-in user ke submitted attempts load karein taaki Attempted badge dikhe.
+    final user = supabase.auth.currentUser;
+    final attemptedIds = <String>{};
+    if (user != null && matchingTests.isNotEmpty) {
+      try {
+        final attemptRows = await supabase
+            .from('test_attempts')
+            .select('test_id')
+            .eq('user_id', user.id)
+            .eq('status', 'submitted')
+            .inFilter(
+              'test_id',
+              matchingTests.map((t) => t['id'].toString()).toList(),
+            );
+        for (final row in attemptRows as List<dynamic>) {
+          final id = (row as Map)['test_id']?.toString();
+          if (id != null && id.isNotEmpty) attemptedIds.add(id);
+        }
+      } catch (_) {
+        // Attempt status optional hai; fail hone par bhi tests list dikhegi.
+      }
+    }
+
+    for (final test in matchingTests) {
+      test['is_attempted'] = attemptedIds.contains(test['id'].toString());
     }
 
     return matchingTests;
@@ -1231,19 +1267,50 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                               fontWeight: FontWeight.w700, height: 1.3,
                             )),
                           const SizedBox(height: 7),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 9, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: _testTypeBackground(type),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(_testTypeLabel(type),
-                              style: TextStyle(
-                                color: context.tk.textSecondary, fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.35,
-                              )),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: _testTypeBackground(type),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(_testTypeLabel(type),
+                                  style: TextStyle(
+                                    color: context.tk.textSecondary, fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.35,
+                                  )),
+                              ),
+                              if (test['is_attempted'] == true)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: context.tk.successSoft,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.check_circle_rounded,
+                                          size: 12, color: context.tk.success),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Attempted',
+                                        style: TextStyle(
+                                          color: context.tk.success,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),
@@ -1354,9 +1421,20 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
           }
 
           final tests = snapshot.data ?? [];
+          final query = _searchQuery.trim().toLowerCase();
           final filteredTests = tests.where((test) {
             final type = test['test_type']?.toString() ?? 'unclassified';
-            return selectedTestType == 'all' || type == selectedTestType;
+            final matchesType = selectedTestType == 'all' || type == selectedTestType;
+            final isAttempted = test['is_attempted'] == true;
+            final matchesAttempt = selectedAttemptFilter == 'all' ||
+                (selectedAttemptFilter == 'attempted' && isAttempted) ||
+                (selectedAttemptFilter == 'unattempted' && !isAttempted);
+            final title = (test['title'] ?? '').toString().toLowerCase();
+            final desc = (test['description'] ?? '').toString().toLowerCase();
+            final matchesSearch = query.isEmpty ||
+                title.contains(query) ||
+                desc.contains(query);
+            return matchesType && matchesAttempt && matchesSearch;
           }).toList();
 
           if (tests.isEmpty) {
@@ -1439,12 +1517,42 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  decoration: InputDecoration(
+                    hintText: 'टेस्ट खोजें / Search tests...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                    filled: true,
+                    fillColor: context.tk.surface,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide(color: this.context.tk.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide(color: this.context.tk.border),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text('Choose Practice Type',
                   style: TextStyle(color: navy, fontSize: 17,
                       fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                Text('अपनी तैयारी के अनुसार Test Type चुनें',
+                Text('अपनी तैयारी के अनुसार Test Type और Status चुनें',
                   style: TextStyle(color: this.context.tk.textSecondary, fontSize: 12)),
                 const SizedBox(height: 10),
                 Wrap(
@@ -1458,7 +1566,38 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                     _buildTestTypeChip(tests, 'unclassified', 'Other'),
                   ],
                 ),
-                const SizedBox(height: 19),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 4,
+                  children: [
+                    for (final option in const [
+                      ('all', 'All Status'),
+                      ('unattempted', 'Unattempted'),
+                      ('attempted', 'Attempted'),
+                    ])
+                      ChoiceChip(
+                        selected: selectedAttemptFilter == option.$1,
+                        label: Text(option.$2),
+                        visualDensity: VisualDensity.compact,
+                        selectedColor: this.context.tk.primarySoft,
+                        backgroundColor: this.context.tk.surface,
+                        labelStyle: TextStyle(
+                          color: selectedAttemptFilter == option.$1
+                              ? this.context.tk.primary
+                              : this.context.tk.textSecondary,
+                          fontSize: 11.5,
+                          fontWeight: selectedAttemptFilter == option.$1
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                        onSelected: (_) => setState(
+                          () => selectedAttemptFilter = option.$1,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 Row(children: [
                   Expanded(child: Text('Available Tests',
                     style: TextStyle(color: navy, fontSize: 17,
@@ -1470,18 +1609,31 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                 const SizedBox(height: 11),
                 if (filteredTests.isEmpty)
                   Padding(
-                    padding: EdgeInsets.symmetric(vertical: 35),
+                    padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Column(children: [
                       Icon(Icons.filter_alt_off_rounded,
                           color: this.context.tk.textMuted, size: 42),
-                      SizedBox(height: 10),
-                      Text('इस Type का कोई Test नहीं मिला',
+                      const SizedBox(height: 10),
+                      Text('इस फ़िल्टर में कोई Test नहीं मिला',
                         style: TextStyle(color: navy,
                             fontWeight: FontWeight.w700)),
-                      SizedBox(height: 5),
-                      Text('दूसरा Practice Type चुनकर देखें।',
+                      const SizedBox(height: 5),
+                      Text('दूसरा Type, Status या Search चुनकर देखें।',
                         style: TextStyle(color: this.context.tk.textSecondary,
                             fontSize: 12)),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            selectedTestType = 'all';
+                            selectedAttemptFilter = 'all';
+                            _searchQuery = '';
+                          });
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Clear Filters'),
+                      ),
                     ]),
                   )
                 else

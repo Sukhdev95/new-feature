@@ -233,7 +233,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
       setState(() {
         isAttemptReady = false;
-        attemptInitializationError = error.toString();
+        attemptInitializationError =
+            'टेस्ट शुरू नहीं हो सका। कृपया Internet Connection जाँचकर पुनः प्रयास करें।';
       });
     }
   }
@@ -1466,28 +1467,45 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
             // Error स्थिति
             if (snapshot.hasError) {
               return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Questions लोड नहीं हो सके।'),
-                    if (snapshot.error != null) ...[
-                      const SizedBox(height: 8),
-                      SelectableText(
-                        snapshot.error.toString(),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.cloud_off_rounded,
+                        size: 48,
+                        color: this.context.tk.textMuted,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Questions लोड नहीं हो सके।',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: this.context.tk.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'कृपया Internet Connection जाँचकर दोबारा प्रयास करें।',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: this.context.tk.textSecondary),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: this.context.tk.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton(
+                        onPressed: () {
+                          setState(() {
+                            questionsFuture = loadQuestions();
+                          });
+                        },
+                        child: Text('Retry'),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          questionsFuture = loadQuestions();
-                        });
-                      },
-                      child: Text('Retry'),
-                    ),
-                  ],
+                  ),
                 ),
               );
             }

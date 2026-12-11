@@ -53,10 +53,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _loading = false;
       });
     } catch (error) {
+      debugPrint('Notifications Load Error: $error');
       if (!mounted) return;
 
       setState(() {
-        _error = error.toString();
+        _error = 'सूचनाएँ लोड नहीं हो सकीं। कृपया Internet जाँचकर पुनः प्रयास करें।';
         _loading = false;
       });
     }

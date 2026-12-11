@@ -216,7 +216,9 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
           }
 
           if (snapshot.hasError) {
-            return _errorView(snapshot.error.toString());
+            return _errorView(
+              'परिणाम लोड नहीं हो सके। कृपया Internet Connection जाँचकर पुनः प्रयास करें। / Could not load results. Please check your connection and retry.',
+            );
           }
 
           final results = snapshot.data ?? [];

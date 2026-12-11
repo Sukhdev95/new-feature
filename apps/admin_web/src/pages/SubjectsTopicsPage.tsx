@@ -61,6 +61,8 @@ export default function SubjectsTopicsPage() {
 
   const [editingSubject, setEditingSubject] = useState<string | null>(null)
   const [editingTopic, setEditingTopic] = useState<string | null>(null)
+  const [pendingDeleteSubjectId, setPendingDeleteSubjectId] = useState<string | null>(null)
+  const [pendingDeleteTopicId, setPendingDeleteTopicId] = useState<string | null>(null)
 
   const [subjectNameHi, setSubjectNameHi] = useState('')
   const [subjectNameEn, setSubjectNameEn] = useState('')
@@ -376,19 +378,14 @@ export default function SubjectsTopicsPage() {
     else await loadTopics(selectedSubject)
   }
 
-  // Subject Delete
+  // Subject Delete (inline confirmation ke baad)
   async function deleteSubject(subject: Subject) {
-    const confirmed = window.confirm(
-      `क्या आप "${subject.name}" को Delete करना चाहते हैं? इसके सभी Topics भी Delete हो जाएँगे।`
-    )
-
-    if (!confirmed) return
-
     const { error } = await supabase
       .from('subjects')
       .delete()
       .eq('id', subject.id)
 
+    setPendingDeleteSubjectId(null)
     if (error) {
       setError(error.message)
     } else {
@@ -397,19 +394,14 @@ export default function SubjectsTopicsPage() {
     }
   }
 
-  // Topic Delete
+  // Topic Delete (inline confirmation ke baad)
   async function deleteTopic(topic: Topic) {
-    const confirmed = window.confirm(
-      `क्या आप "${topic.name}" Topic को Delete करना चाहते हैं?`
-    )
-
-    if (!confirmed) return
-
     const { error } = await supabase
       .from('topics')
       .delete()
       .eq('id', topic.id)
 
+    setPendingDeleteTopicId(null)
     if (error) setError(error.message)
     else await loadTopics(selectedSubject)
   }
@@ -611,9 +603,34 @@ export default function SubjectsTopicsPage() {
                             >
                               {subject.is_active ? 'On' : 'Off'}
                             </button>
-                            <button title="Delete Subject" className="delete-action" onClick={() => deleteSubject(subject)}>
-                              <Trash2 size={15} />
-                            </button>
+                            {pendingDeleteSubjectId === subject.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  title="Confirm Delete Subject"
+                                  className="delete-action"
+                                  onClick={() => void deleteSubject(subject)}
+                                  style={{ padding: '4px 8px', fontSize: 11.5, fontWeight: 700 }}
+                                >
+                                  Delete?
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Cancel"
+                                  onClick={() => setPendingDeleteSubjectId(null)}
+                                >
+                                  <X size={14} />
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                title="Delete Subject"
+                                className="delete-action"
+                                onClick={() => setPendingDeleteSubjectId(subject.id)}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       )
@@ -716,9 +733,34 @@ export default function SubjectsTopicsPage() {
                       >
                         {topic.is_active ? 'On' : 'Off'}
                       </button>
-                      <button title="Delete" className="delete-action" onClick={() => deleteTopic(topic)}>
-                        <Trash2 size={15} />
-                      </button>
+                      {pendingDeleteTopicId === topic.id ? (
+                        <>
+                          <button
+                            type="button"
+                            title="Confirm Delete Topic"
+                            className="delete-action"
+                            onClick={() => void deleteTopic(topic)}
+                            style={{ padding: '4px 8px', fontSize: 11.5, fontWeight: 700 }}
+                          >
+                            Delete?
+                          </button>
+                          <button
+                            type="button"
+                            title="Cancel"
+                            onClick={() => setPendingDeleteTopicId(null)}
+                          >
+                            <X size={14} />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          title="Delete"
+                          className="delete-action"
+                          onClick={() => setPendingDeleteTopicId(topic.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

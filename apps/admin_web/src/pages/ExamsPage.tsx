@@ -29,6 +29,8 @@ export default function ExamsPage() {
   const [showForm, setShowForm] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -121,23 +123,18 @@ export default function ExamsPage() {
     setSaving(false)
   }
 
-  // Exam Delete करने से पहले Confirmation लें
+  // Exam Delete (inline confirmation ke baad)
   async function deleteExam(exam: Exam) {
-    const confirmed = window.confirm(
-      `क्या आप "${exam.name}" को Delete करना चाहते हैं? इससे जुड़े Tests पर असर पड़ सकता है।`,
-    )
-
-    if (!confirmed) return
-
     const { error } = await supabase
       .from('exams')
       .delete()
       .eq('id', exam.id)
 
+    setPendingDeleteId(null)
     if (error) {
       setMessage(`Delete Error: ${error.message}`)
     } else {
-      setMessage('Exam Deleted Successfully.')
+      setMessage(`"${exam.name}" Deleted Successfully.`)
       await loadExams()
     }
   }
@@ -159,13 +156,24 @@ export default function ExamsPage() {
     }
   }
 
-  // Search और Status Filter दोनों को Loaded Exam List पर लागू करें।
+  const availableCategories = Array.from(
+    new Set(
+      exams
+        .map((exam) => (exam.category ?? '').trim())
+        .filter((cat) => cat.length > 0),
+    ),
+  ).sort()
+
+  // Search, Category और Status Filter सभी को Loaded Exam List पर लागू करें।
   const searchedExams = exams.filter((exam) =>
     `${exam.name} ${exam.slug} ${exam.category ?? ''} ${exam.description ?? ''}`
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   )
   const filteredExams = searchedExams.filter((exam) => {
+    const matchesCategory =
+      categoryFilter === 'all' || (exam.category ?? '').trim() === categoryFilter
+    if (!matchesCategory) return false
     if (statusFilter === 'active') return exam.is_active
     if (statusFilter === 'inactive') return !exam.is_active
     return true
@@ -343,6 +351,27 @@ export default function ExamsPage() {
           <button type="button" className={statusFilter === 'inactive' ? 'active' : ''} onClick={() => setStatusFilter('inactive')}>
             Inactive <span>{inactiveExamCount}</span>
           </button>
+          {availableCategories.length > 1 && (
+            <select
+              aria-label="Filter exams by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              style={{
+                padding: '7px 10px',
+                borderRadius: 9,
+                border: '1px solid var(--admin-input-border)',
+                background: 'var(--admin-surface)',
+                color: 'var(--admin-text)',
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              <option value="all">All Categories</option>
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
@@ -358,9 +387,16 @@ export default function ExamsPage() {
           <div className="exam-empty exams-empty-state">
             <Search size={25} />
             <strong>No Exams Found</strong>
-            <span>आपकी Search या Status Filter से कोई Exam Match नहीं हुआ।</span>
-            {(search || statusFilter !== 'all') && (
-              <button type="button" onClick={() => { setSearch(''); setStatusFilter('all') }}>
+            <span>आपकी Search या Filter से कोई Exam Match नहीं हुआ।</span>
+            {(search || statusFilter !== 'all' || categoryFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setStatusFilter('all')
+                  setCategoryFilter('all')
+                }}
+              >
                 Clear Search & Filters
               </button>
             )}
@@ -402,13 +438,34 @@ export default function ExamsPage() {
                         >
                           <Pencil size={17} />
                         </button>
-                        <button
-                          title="Delete Exam"
-                          className="exam-delete"
-                          onClick={() => deleteExam(exam)}
-                        >
-                          <Trash2 size={17} />
-                        </button>
+                        {pendingDeleteId === exam.id ? (
+                          <>
+                            <button
+                              type="button"
+                              title="Confirm Delete"
+                              className="exam-delete"
+                              onClick={() => void deleteExam(exam)}
+                              style={{ padding: '4px 8px', fontSize: 12, fontWeight: 700 }}
+                            >
+                              Delete?
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel"
+                              onClick={() => setPendingDeleteId(null)}
+                            >
+                              <X size={15} />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            title="Delete Exam"
+                            className="exam-delete"
+                            onClick={() => setPendingDeleteId(exam.id)}
+                          >
+                            <Trash2 size={17} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

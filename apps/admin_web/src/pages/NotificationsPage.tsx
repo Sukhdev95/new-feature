@@ -69,6 +69,8 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [successNotice, setSuccessNotice] = useState('')
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
   // Announcement को title, message, status, priority और expiry से filter करने के लिए
   const [searchText, setSearchText] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -313,12 +315,9 @@ export default function NotificationsPage() {
           pushMessage =
             `Announcement Save हो गया, लेकिन Push Notification में समस्या आई। ${pushData.error}`
         } else if (pushData?.sent > 0) {
-          // सफल और असफल Push की संख्या दिखाएँ
-          window.alert(
-            `Announcement Published Successfully!\n\n` +
-            `Total Devices: ${pushData.total_devices}\n` +
-            `Notifications Sent: ${pushData.sent}\n` +
-            `Failed: ${pushData.failed}`
+          // सफल और असफल Push की संख्या Inline Banner में दिखाएँ
+          setSuccessNotice(
+            `Announcement Published! Total Devices: ${pushData.total_devices} · Sent: ${pushData.sent} · Failed: ${pushData.failed}`
           )
         } else {
           // Device Token उपलब्ध नहीं होने पर जानकारी दें
@@ -326,6 +325,12 @@ export default function NotificationsPage() {
             pushData?.message ||
             'Announcement Publish हो गया, लेकिन कोई Registered Device Token नहीं मिला।'
         }
+      } else {
+        setSuccessNotice(
+          editingId
+            ? 'Announcement अपडेट हो गया है।'
+            : 'Announcement सेव हो गया है।'
+        )
       }
 
       // Form Reset करें
@@ -349,15 +354,10 @@ export default function NotificationsPage() {
     }
   }
 
-  // Announcement Delete करें
+  // Announcement Delete करें (two-step inline confirmation ke baad)
   async function deleteAnnouncement(id: string) {
-    const confirmed = window.confirm(
-      'क्या आप इस Announcement को Delete करना चाहते हैं?'
-    )
-
-    if (!confirmed) return
-
     setError('')
+    setSuccessNotice('')
 
     try {
       const { error: deleteError } = await supabase
@@ -367,6 +367,8 @@ export default function NotificationsPage() {
 
       if (deleteError) throw deleteError
 
+      setPendingDeleteId(null)
+      setSuccessNotice('Announcement सफलतापूर्वक Delete हो गया।')
       await loadData()
     } catch (err: any) {
       setError(err.message || 'Delete नहीं हो सका।')
@@ -477,12 +479,42 @@ export default function NotificationsPage() {
         </div>
       </section>
 
-      {/* Error Message */}
+      {/* Error & Success Messages */}
       {error && (
         <div className="notification-error">
           <AlertCircle size={18} />
           <span>{error}</span>
           <button onClick={() => setError('')}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {successNotice && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '11px 14px',
+            borderRadius: 12,
+            background: 'var(--tk-success-bg)',
+            color: 'var(--tk-success-text)',
+            fontSize: 13,
+            fontWeight: 600,
+            marginBottom: 14,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <CheckCircle size={17} /> {successNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessNotice('')}
+            aria-label="Close notice"
+            style={{ background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer' }}
+          >
             <X size={16} />
           </button>
         </div>
@@ -785,13 +817,35 @@ export default function NotificationsPage() {
                           <Edit size={17} />
                         </button>
 
-                        <button
-                          title="Delete"
-                          className="delete"
-                          onClick={() => void deleteAnnouncement(item.id)}
-                        >
-                          <Trash2 size={17} />
-                        </button>
+                        {pendingDeleteId === item.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="delete"
+                              title="Confirm Delete"
+                              onClick={() => void deleteAnnouncement(item.id)}
+                              style={{ padding: '4px 8px', fontSize: 12, fontWeight: 700 }}
+                            >
+                              Delete?
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel"
+                              onClick={() => setPendingDeleteId(null)}
+                              style={{ padding: '4px 6px', fontSize: 12 }}
+                            >
+                              <X size={14} />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            title="Delete"
+                            className="delete"
+                            onClick={() => setPendingDeleteId(item.id)}
+                          >
+                            <Trash2 size={17} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

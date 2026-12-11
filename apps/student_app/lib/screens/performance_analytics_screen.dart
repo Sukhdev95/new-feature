@@ -79,7 +79,8 @@ class _PerformanceAnalyticsScreenState
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
     } catch (error) {
-      errorMessage = error.toString();
+      debugPrint('ANALYTICS ERROR: $error');
+      errorMessage = 'प्रदर्शन डेटा लोड नहीं हो सका। कृपया Internet जाँचकर पुनः प्रयास करें।';
     } finally {
       if (mounted) {
         setState(() => isLoading = false);
@@ -124,7 +125,7 @@ class _PerformanceAnalyticsScreenState
       debugPrint('TREND: Total Records = ${trendData.length}');
       debugPrint('TREND: Successfully Loaded');
     } catch (error, stackTrace) {
-      trendErrorMessage = error.toString();
+      trendErrorMessage = 'टेस्ट हिस्ट्री लोड नहीं हो सकी। कृपया पुनः प्रयास करें।';
       debugPrint('TREND ERROR: $error');
       debugPrint('$stackTrace');
     } finally {

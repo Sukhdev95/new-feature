@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen } from 'lucide-react'
+import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen, Eye, EyeOff } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 // Test Management Page — इसमें Subjects, Question Bank और Review के Tools भी उपलब्ध हैं।
 const TestsPage = lazy(() => import('./pages/TestsPage'))
@@ -83,6 +83,7 @@ export default function App() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(true)
   const [admin, setAdmin] = useState(false)
   const [sessionEmail, setSessionEmail] = useState('')
@@ -448,13 +449,34 @@ export default function App() {
           />
 
           <label>Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter password"
-            required
-          />
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password"
+              style={{ width: '100%', paddingRight: 42 }}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              title={showPassword ? 'Hide password' : 'Show password'}
+              style={{
+                position: 'absolute',
+                right: 10,
+                background: 'transparent',
+                border: 0,
+                color: 'var(--admin-muted)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                padding: 4,
+              }}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
 
           {message && <div className="error-message">{message}</div>}
 

@@ -633,8 +633,13 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
       if (!mounted) return;
       setState(() => answerResult = result);
     } catch (error) {
+      debugPrint('REVISION CHECK ERROR: $error');
       if (!mounted) return;
-      setState(() => submitError = error.toString());
+      setState(() {
+        submitError = widget.isHindi
+            ? 'उत्तर जाँचा नहीं जा सका। कृपया Internet जाँचकर पुनः प्रयास करें।'
+            : 'Could not check your answer. Please check your connection and retry.';
+      });
     } finally {
       if (mounted) setState(() => isSubmitting = false);
     }
