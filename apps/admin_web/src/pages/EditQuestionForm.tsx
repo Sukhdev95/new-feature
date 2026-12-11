@@ -99,7 +99,6 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
     event.preventDefault()
     if (saving) return
     setError('')
-    if (!form.subject_id || !form.topic_id) return setError('Subject और Topic चुनना जरूरी है।')
     if (!form.question_hi.trim() || !form.question_en.trim()) return setError('Question Hindi और English दोनों में भरें।')
     if (options.length !== 4 || options.some(item => !item.hi.trim() || !item.en.trim())) return setError('चारों Options Hindi और English दोनों में भरें।')
     if (form.question_origin === 'pyq' && (!form.original_exam_name.trim() || !/^\d{4}$/.test(form.original_exam_year) || Number(form.original_exam_year) < 1950 || Number(form.original_exam_year) > new Date().getFullYear())) return setError('PYQ के लिए सही Exam Name और Year भरें।')
@@ -114,19 +113,21 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
 
     setSaving(true)
     try {
-      // उसी Topic में अपने Question को छोड़कर Duplicate Question रोकें।
-      const { data: existing, error: duplicateError } = await supabase.from('questions')
-        .select('id,question_text_hi,question_text_en').eq('topic_id', form.topic_id).neq('id', questionId)
-      if (duplicateError) throw duplicateError
-      const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim()
-      const hi = normalize(form.question_hi), en = normalize(form.question_en)
-      if ((existing || []).some(item => (item.question_text_hi && normalize(item.question_text_hi) === hi) || (item.question_text_en && normalize(item.question_text_en) === en))) {
-        throw new Error('इस Topic में मिलता-जुलता Question पहले से मौजूद है।')
+      // यदि Topic चुना गया हो तो उसी Topic में अपने Question को छोड़कर Duplicate Question रोकें।
+      if (form.topic_id) {
+        const { data: existing, error: duplicateError } = await supabase.from('questions')
+          .select('id,question_text_hi,question_text_en').eq('topic_id', form.topic_id).neq('id', questionId)
+        if (duplicateError) throw duplicateError
+        const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim()
+        const hi = normalize(form.question_hi), en = normalize(form.question_en)
+        if ((existing || []).some(item => (item.question_text_hi && normalize(item.question_text_hi) === hi) || (item.question_text_en && normalize(item.question_text_en) === en))) {
+          throw new Error('इस Topic में मिलता-जुलता Question पहले से मौजूद है।')
+        }
       }
 
       // Main Question Update करें; उसी Question ID से Test Mappings सुरक्षित रहेंगी।
       const { error: questionError } = await supabase.from('questions').update({
-        subject_id: form.subject_id, topic_id: form.topic_id,
+        subject_id: form.subject_id || null, topic_id: form.topic_id || null,
         question_text: form.question_hi.trim(), question_text_hi: form.question_hi.trim(),
         question_text_en: form.question_en.trim(), question_type: 'single_choice',
         question_origin: form.question_origin,
@@ -221,16 +222,16 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
         {error && <div className="q-advanced-error"><AlertCircle size={17} /> {error}</div>}
         {loading ? <p>Question Data लोड हो रहा है...</p> : (
           <form onSubmit={handleSubmit}>
-            <section style={sectionStyle}><h4>Subject & Topic / विषय और टॉपिक</h4>
+            <section style={sectionStyle}><h4>Subject & Topic / विषय और टॉपिक (Optional)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
-                <label style={labelStyle}>Subject
-                  <select style={fieldStyle} value={form.subject_id} required onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
-                    <option value="">Subject चुनें</option>{subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                <label style={labelStyle}>Subject (Optional)
+                  <select style={fieldStyle} value={form.subject_id} onChange={event => updateField('subject_id', event.target.value)} disabled={saving}>
+                    <option value="">Subject चुनें (Optional)</option>{subjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
-                <label style={labelStyle}>Topic
-                  <select style={fieldStyle} value={form.topic_id} required onChange={event => updateField('topic_id', event.target.value)} disabled={saving || !form.subject_id}>
-                    <option value="">Topic चुनें</option>{filteredTopics.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                <label style={labelStyle}>Topic (Optional)
+                  <select style={fieldStyle} value={form.topic_id} onChange={event => updateField('topic_id', event.target.value)} disabled={saving || !form.subject_id}>
+                    <option value="">Topic चुनें (Optional)</option>{filteredTopics.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
               </div>

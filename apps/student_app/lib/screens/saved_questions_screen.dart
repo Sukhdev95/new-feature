@@ -2,7 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'testkosh_theme.dart';
 
 import '../services/bookmark_service.dart';
-import '../services/language_service.dart';
+
+class _SavedLang {
+  final bool isHindi;
+  const _SavedLang(this.isHindi);
+  String text({required String hi, required String en}) => isHindi ? hi : en;
+}
 
 // विद्यार्थी के Saved Questions को व्यवस्थित रूप से दिखाने वाली Screen।
 class SavedQuestionsScreen extends StatefulWidget {
@@ -25,6 +30,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
   String selectedTopicId = 'all';
   String selectedOrigin = 'all'; // all | pyq | practice
   String sortOrder = 'newest'; // newest | oldest
+  bool _isHindi = true;
   final Set<String> removingQuestionIds = {};
   final Map<String, String> selectedOptions = {};
   final Map<String, Map<String, dynamic>> checkedResults = {};
@@ -43,10 +49,15 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     super.dispose();
   }
 
-  String _localized(Map<String, dynamic> data, LanguageService language,
+  String _localized(Map<String, dynamic> data, _SavedLang language,
       String hindiKey, String englishKey, String fallbackKey) {
-    final value = language.isHindi ? data[hindiKey] : data[englishKey];
-    return (value ?? data[fallbackKey] ?? '').toString();
+    final preferred =
+        data[language.isHindi ? hindiKey : englishKey]?.toString().trim();
+    if (preferred != null && preferred.isNotEmpty) return preferred;
+    final secondary =
+        data[language.isHindi ? englishKey : hindiKey]?.toString().trim();
+    if (secondary != null && secondary.isNotEmpty) return secondary;
+    return (data[fallbackKey] ?? '').toString();
   }
 
   Future<void> _refreshQuestions() async {
@@ -55,7 +66,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     await nextFuture;
   }
 
-  Future<void> _removeQuestion(String id, LanguageService language) async {
+  Future<void> _removeQuestion(String id, _SavedLang language) async {
     if (removingQuestionIds.contains(id)) return;
     setState(() => removingQuestionIds.add(id));
     try {
@@ -83,7 +94,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     }
   }
 
-  Future<void> _checkAnswer(String questionId, LanguageService language) async {
+  Future<void> _checkAnswer(String questionId, _SavedLang language) async {
     final selectedId = selectedOptions[questionId];
     if (selectedId == null || checkingQuestionIds.contains(questionId)) return;
 
@@ -115,7 +126,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final language = LanguageService.of(context);
+    final language = _SavedLang(_isHindi);
     return Scaffold(
       backgroundColor: pageBackground,
       appBar: AppBar(
@@ -152,9 +163,22 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
               icon: const Icon(Icons.replay_rounded),
             ),
           IconButton(
-            tooltip: language.text(hi: 'Refresh करें', en: 'Refresh'),
-            onPressed: _refreshQuestions,
-            icon: const Icon(Icons.refresh_rounded),
+            tooltip: _isHindi ? 'Switch to English' : 'हिंदी में देखें',
+            onPressed: () {
+              setState(() => _isHindi = !_isHindi);
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  duration: const Duration(milliseconds: 1400),
+                  content: Text(
+                    _isHindi
+                        ? 'भाषा हिंदी में बदली गई'
+                        : 'Language switched to English',
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.translate_rounded),
           ),
         ],
       ),
@@ -329,7 +353,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     );
   }
 
-  Widget _summaryCard(LanguageService language, int count) {
+  Widget _summaryCard(_SavedLang language, int count) {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
@@ -371,7 +395,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     );
   }
 
-  Widget _searchField(LanguageService language) {
+  Widget _searchField(_SavedLang language) {
     return TextField(
       controller: searchController,
       onChanged: (value) => setState(() => searchQuery = value),
@@ -398,7 +422,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     );
   }
 
-  Widget _filterDropdown(LanguageService language, String label, String value,
+  Widget _filterDropdown(_SavedLang language, String label, String value,
       Map<String, String> entries, ValueChanged<String?> onChanged) {
     return DropdownButtonFormField<String>(
       initialValue: value,
@@ -421,7 +445,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     );
   }
 
-  Widget _questionCard(Map<String, dynamic> q, int index, LanguageService language) {
+  Widget _questionCard(Map<String, dynamic> q, int index, _SavedLang language) {
     final id = q['id'].toString();
     final options = List<Map<String, dynamic>>.from(q['question_options'] ?? []);
     final text = _localized(q, language, 'question_text_hi', 'question_text_en', 'question_text');
@@ -741,7 +765,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
       style: TextStyle(color: context.tk.textSecondary, fontSize: 10, fontWeight: FontWeight.w600)),
   );
 
-  String _savedDate(dynamic value, LanguageService language) {
+  String _savedDate(dynamic value, _SavedLang language) {
     if (value == null) return '';
     final date = DateTime.tryParse(value.toString())?.toLocal();
     if (date == null) return '';
@@ -754,7 +778,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     );
   }
 
-  Widget _errorState(LanguageService language) => Center(
+  Widget _errorState(_SavedLang language) => Center(
     child: Padding(
       padding: const EdgeInsets.all(26),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -773,7 +797,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
     ),
   );
 
-  Widget _emptyState(LanguageService language, {required bool firstSave}) {
+  Widget _emptyState(_SavedLang language, {required bool firstSave}) {
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),

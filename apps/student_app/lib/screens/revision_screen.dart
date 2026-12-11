@@ -2,8 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
-import '../services/language_service.dart';
 import 'saved_questions_screen.dart';
+
+class _RevisionLang {
+  final bool isHindi;
+  const _RevisionLang(this.isHindi);
+  String text({required String hi, required String en}) => isHindi ? hi : en;
+}
 
 // Revision Hub: गलत, अनुत्तरित और Saved Questions की एक जगह से तैयारी।
 class RevisionScreen extends StatefulWidget {
@@ -21,6 +26,7 @@ class _RevisionScreenState extends State<RevisionScreen> {
   String selectedFilter = 'all';
   String? selectedSubjectId;
   String? selectedTopicId;
+  bool _isHindi = true;
   double _fontScale = 1.0;
   final TextEditingController _searchController = TextEditingController();
 
@@ -73,8 +79,8 @@ class _RevisionScreenState extends State<RevisionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final language = LanguageService.of(context);
-    final isHindi = language.isHindi;
+    final isHindi = _isHindi;
+    final language = _RevisionLang(isHindi);
 
     return Scaffold(
       backgroundColor: pageBackground,
@@ -118,9 +124,22 @@ class _RevisionScreenState extends State<RevisionScreen> {
             icon: const Icon(Icons.bookmarks_outlined),
           ),
           IconButton(
-            tooltip: language.text(hi: 'Refresh', en: 'Refresh'),
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded),
+            tooltip: isHindi ? 'Switch to English' : 'हिंदी में देखें',
+            onPressed: () {
+              setState(() => _isHindi = !_isHindi);
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  duration: const Duration(milliseconds: 1400),
+                  content: Text(
+                    _isHindi
+                        ? 'भाषा हिंदी में बदली गई'
+                        : 'Language switched to English',
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.translate_rounded),
           ),
         ],
       ),
