@@ -1075,20 +1075,45 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
   }
 
   String _testTypeLabel(dynamic value) {
-    switch (value?.toString()) {
-      case 'pyq': return 'PREVIOUS YEAR';
-      case 'practice_test': return 'PRACTICE';
-      case 'mixed': return 'MIXED TEST';
-      default: return 'GENERAL TEST';
+    switch (value?.toString().toLowerCase()) {
+      case 'pyq':
+        return 'PREVIOUS YEAR';
+      case 'practice':
+      case 'practice_test':
+        return 'PRACTICE';
+      case 'mixed':
+      case 'mixed_test':
+        return 'MIXED TEST';
+      case 'topic_test':
+        return 'TOPIC TEST';
+      case 'daily_quiz':
+        return 'DAILY QUIZ';
+      case 'current_affairs':
+        return 'CURRENT AFFAIRS';
+      case 'mock':
+      case 'mock_test':
+      case 'full_mock':
+        return 'MOCK TEST';
+      default:
+        return 'GENERAL TEST';
     }
   }
 
   Color _testTypeBackground(dynamic value) {
-    switch (value?.toString()) {
-      case 'pyq': return context.tk.primarySoft;
-      case 'practice': return context.tk.successSoft;
-      case 'mixed': return context.tk.goldSoft;
-      default: return context.tk.surfaceSoft;
+    switch (value?.toString().toLowerCase()) {
+      case 'pyq':
+        return context.tk.primarySoft;
+      case 'practice':
+      case 'practice_test':
+      case 'topic_test':
+        return context.tk.successSoft;
+      case 'mixed':
+      case 'mixed_test':
+      case 'daily_quiz':
+      case 'current_affairs':
+        return context.tk.goldSoft;
+      default:
+        return context.tk.surfaceSoft;
     }
   }
 

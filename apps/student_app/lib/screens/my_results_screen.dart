@@ -6,7 +6,9 @@ import 'result_screen.dart';
 
 // Student के सभी Submitted Attempts की History
 class MyResultsScreen extends StatefulWidget {
-  const MyResultsScreen({super.key});
+  final bool showAppBar;
+
+  const MyResultsScreen({super.key, this.showAppBar = true});
 
   @override
   State<MyResultsScreen> createState() => _MyResultsScreenState();
@@ -166,18 +168,20 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('मेरे परिणाम / My Results'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: () {
-              setState(() => resultsFuture = loadResults());
-            },
-            icon: Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: Text('मेरे परिणाम / My Results'),
+              actions: [
+                IconButton(
+                  tooltip: 'Refresh',
+                  onPressed: () {
+                    setState(() => resultsFuture = loadResults());
+                  },
+                  icon: Icon(Icons.refresh_rounded),
+                ),
+              ],
+            )
+          : null,
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: resultsFuture,
         builder: (context, snapshot) {

@@ -613,12 +613,19 @@ class TestInstructionsScreen extends StatelessWidget {
       case 'pyq':
         return 'PREVIOUS YEAR QUESTIONS / PYQ';
       case 'practice':
+      case 'practice_test':
         return 'PRACTICE TEST';
+      case 'topic_test':
+        return 'TOPIC TEST';
       case 'mixed':
+      case 'mixed_test':
         return 'MIXED TEST';
       case 'daily_quiz':
         return 'DAILY QUIZ';
+      case 'current_affairs':
+        return 'CURRENT AFFAIRS';
       case 'mock':
+      case 'mock_test':
       case 'full_mock':
         return 'FULL MOCK TEST';
       default:

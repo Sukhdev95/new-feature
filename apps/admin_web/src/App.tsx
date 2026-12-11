@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen } from 'lucide-react'
-import { supabase } from './lib/supabase'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 // Test Management Page — इसमें Subjects, Question Bank और Review के Tools भी उपलब्ध हैं।
 const TestsPage = lazy(() => import('./pages/TestsPage'))
 // Subjects और Topics का स्वतंत्र Management Page
@@ -179,6 +179,18 @@ export default function App() {
     )
 
     async function init() {
+      if (!isSupabaseConfigured) {
+        if (isMounted) {
+          setAdmin(false)
+          setSessionEmail('')
+          setMessage(
+            'Supabase Configuration Missing: apps/admin_web/.env.local में VITE_SUPABASE_URL और VITE_SUPABASE_ANON_KEY जोड़ें।',
+          )
+          setLoading(false)
+        }
+        return
+      }
+
       try {
         const { data, error } = await supabase.auth.getSession()
         if (error) throw error
@@ -219,6 +231,12 @@ export default function App() {
   // Email और Password से Admin Login
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
+    if (!isSupabaseConfigured) {
+      setMessage(
+        'Supabase Configuration Missing: apps/admin_web/.env.local में VITE_SUPABASE_URL और VITE_SUPABASE_ANON_KEY जोड़ें।',
+      )
+      return
+    }
     setLoading(true)
     setMessage('')
 

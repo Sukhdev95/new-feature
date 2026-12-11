@@ -7,7 +7,9 @@ import 'testkosh_theme.dart';
 import '../services/language_service.dart';
 
 class PerformanceAnalyticsScreen extends StatefulWidget {
-  const PerformanceAnalyticsScreen({super.key});
+  final bool showAppBar;
+
+  const PerformanceAnalyticsScreen({super.key, this.showAppBar = true});
 
   @override
   State<PerformanceAnalyticsScreen> createState() =>
@@ -144,22 +146,23 @@ class _PerformanceAnalyticsScreenState
   int get totalQuestions => analyticsData.fold(
         0,
         (sum, item) =>
-            sum + (item['total_answer_records'] as num).toInt(),
+            sum + ((item['total_answer_records'] as num?)?.toInt() ?? 0),
       );
 
   int get totalCorrect => analyticsData.fold(
         0,
-        (sum, item) => sum + (item['correct_answers'] as num).toInt(),
+        (sum, item) => sum + ((item['correct_answers'] as num?)?.toInt() ?? 0),
       );
 
   int get totalWrong => analyticsData.fold(
         0,
-        (sum, item) => sum + (item['wrong_answers'] as num).toInt(),
+        (sum, item) => sum + ((item['wrong_answers'] as num?)?.toInt() ?? 0),
       );
 
   int get totalUnanswered => analyticsData.fold(
         0,
-        (sum, item) => sum + (item['unanswered_questions'] as num).toInt(),
+        (sum, item) =>
+            sum + ((item['unanswered_questions'] as num?)?.toInt() ?? 0),
       );
 
   int get totalAttempted => totalCorrect + totalWrong;
@@ -261,10 +264,10 @@ class _PerformanceAnalyticsScreenState
 
   // प्रत्येक Topic का Performance Card
   Widget topicCard(Map<String, dynamic> item) {
-    final correct = (item['correct_answers'] as num).toInt();
-    final wrong = (item['wrong_answers'] as num).toInt();
+    final correct = (item['correct_answers'] as num?)?.toInt() ?? 0;
+    final wrong = (item['wrong_answers'] as num?)?.toInt() ?? 0;
     final unanswered =
-        (item['unanswered_questions'] as num).toInt();
+        (item['unanswered_questions'] as num?)?.toInt() ?? 0;
 
     final attempted = correct + wrong;
     final accuracy = attempted == 0 ? null : correct / attempted;
@@ -275,7 +278,7 @@ class _PerformanceAnalyticsScreenState
       decoration: BoxDecoration(
         color: context.tk.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.tk.textMuted),
+        border: Border.all(color: context.tk.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,7 +317,7 @@ class _PerformanceAnalyticsScreenState
             child: LinearProgressIndicator(
               value: accuracy ?? 0,
               minHeight: 7,
-              backgroundColor: context.tk.textMuted,
+              backgroundColor: context.tk.surfaceSoft,
               color: accuracy == null
                   ? context.tk.textMuted
                   : accuracy < 0.6
@@ -329,11 +332,11 @@ class _PerformanceAnalyticsScreenState
 
   // Subject-wise Performance दिखाने वाला Card
   Widget subjectPerformanceCard(Map<String, dynamic> item) {
-    final subjectName = item['subject_name'].toString();
+    final subjectName = item['subject_name']?.toString() ?? 'Unknown Subject';
 
-    final correct = item['correct_answers'] as int;
-    final wrong = item['wrong_answers'] as int;
-    final attempted = item['attempted_questions'] as int;
+    final correct = (item['correct_answers'] as num?)?.toInt() ?? 0;
+    final wrong = (item['wrong_answers'] as num?)?.toInt() ?? 0;
+    final attempted = (item['attempted_questions'] as num?)?.toInt() ?? 0;
 
     final accuracy =
         (item['accuracy_percentage'] as num?)?.toDouble();
@@ -346,7 +349,7 @@ class _PerformanceAnalyticsScreenState
       decoration: BoxDecoration(
         color: context.tk.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.tk.textMuted),
+        border: Border.all(color: context.tk.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,7 +391,7 @@ class _PerformanceAnalyticsScreenState
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 9,
-              backgroundColor: context.tk.textMuted,
+              backgroundColor: context.tk.surfaceSoft,
               color: accuracy == null
                   ? context.tk.textMuted
                   : accuracy >= 60
@@ -456,8 +459,8 @@ class _PerformanceAnalyticsScreenState
   // पर्याप्त Attempt वाले कम Accuracy Topics
   List<Map<String, dynamic>> get weakTopics {
     return analyticsData.where((item) {
-      final correct = (item['correct_answers'] as num).toInt();
-      final wrong = (item['wrong_answers'] as num).toInt();
+      final correct = (item['correct_answers'] as num?)?.toInt() ?? 0;
+      final wrong = (item['wrong_answers'] as num?)?.toInt() ?? 0;
       final attempted = correct + wrong;
 
       return attempted >= 3 && correct / attempted < 0.6;
@@ -487,19 +490,19 @@ class _PerformanceAnalyticsScreenState
       // उस Subject के सभी Topics का Data जोड़ें
       subject['total_answer_records'] =
           (subject['total_answer_records'] as int) +
-          (item['total_answer_records'] as num).toInt();
+          ((item['total_answer_records'] as num?)?.toInt() ?? 0);
 
       subject['correct_answers'] =
           (subject['correct_answers'] as int) +
-          (item['correct_answers'] as num).toInt();
+          ((item['correct_answers'] as num?)?.toInt() ?? 0);
 
       subject['wrong_answers'] =
           (subject['wrong_answers'] as int) +
-          (item['wrong_answers'] as num).toInt();
+          ((item['wrong_answers'] as num?)?.toInt() ?? 0);
 
       subject['unanswered_questions'] =
           (subject['unanswered_questions'] as int) +
-          (item['unanswered_questions'] as num).toInt();
+          ((item['unanswered_questions'] as num?)?.toInt() ?? 0);
     }
 
     // हर Subject की Accuracy निकालें
@@ -1153,40 +1156,45 @@ class _PerformanceAnalyticsScreenState
 
     return Scaffold(
       backgroundColor: this.context.tk.background,
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: false,
-        toolbarHeight: 68,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              language.text(hi: 'आपकी Performance', en: 'Performance Analytics'),
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
+      appBar: widget.showAppBar
+          ? AppBar(
+              elevation: 0,
+              centerTitle: false,
+              toolbarHeight: 68,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    language.text(
+                        hi: 'आपकी Performance', en: 'Performance Analytics'),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    language.text(
+                        hi: 'तैयारी की विस्तृत रिपोर्ट',
+                        en: 'Your preparation insights'),
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              language.text(hi: 'तैयारी की विस्तृत रिपोर्ट', en: 'Your preparation insights'),
-              style: TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-          ],
-        ),
-        backgroundColor: navy,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          IconButton(
-            tooltip: language.text(hi: 'रिफ्रेश करें', en: 'Refresh'),
-            onPressed: refreshAllAnalytics,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
+              backgroundColor: navy,
+              iconTheme: const IconThemeData(color: Colors.white),
+              actions: [
+                IconButton(
+                  tooltip: language.text(hi: 'रिफ्रेश करें', en: 'Refresh'),
+                  onPressed: refreshAllAnalytics,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                const SizedBox(width: 4),
+              ],
+            )
+          : null,
       body: isLoading
           ? Center(child: CircularProgressIndicator(color: orange))
           : errorMessage != null

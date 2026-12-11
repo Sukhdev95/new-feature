@@ -13,6 +13,8 @@ import 'profile_screen.dart';
 // Student Performance और Topic-wise Analytics Screen
 import 'performance_analytics_screen.dart';
 import 'result_screen.dart';
+import 'revision_screen.dart';
+import 'saved_questions_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'current_affairs_screen.dart';
 import 'test_category_screen.dart';
@@ -448,8 +450,8 @@ class _HomeScreenState extends State<HomeScreen> {
           homeContent(),
           const SubjectCatalogScreen(),
           const MyTestsScreen(),
-          const MyResultsScreen(),
-          const PerformanceAnalyticsScreen(),
+          const MyResultsScreen(showAppBar: false),
+          const PerformanceAnalyticsScreen(showAppBar: false),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -530,12 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PerformanceAnalyticsScreen(),
-                        ),
-                      );
+                      setState(() => selectedIndex = 4);
                     },
                     icon: Icon(
                       Icons.insights_rounded,
@@ -661,6 +658,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => const DailyQuizScreen(),
+                  ),
+                ),
+              ),
+              _quickAccessTile(
+                icon: Icons.auto_fix_high_rounded,
+                title: language.text(hi: 'रिवीजन हब', en: 'Revision Hub'),
+                subtitle: language.text(hi: 'गलत व छूटे प्रश्न', en: 'Wrong & Skipped'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const RevisionScreen(),
+                  ),
+                ),
+              ),
+              _quickAccessTile(
+                icon: Icons.bookmarks_rounded,
+                title: language.text(hi: 'सेव प्रश्न', en: 'Saved Questions'),
+                subtitle: language.text(hi: 'बुकमार्क संग्रह', en: 'Bookmarked Qs'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SavedQuestionsScreen(),
                   ),
                 ),
               ),

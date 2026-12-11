@@ -3,6 +3,8 @@ name: TestKosh Quality Checks
 on:
   push:
     branches:
+      - main
+      - phase-1-bug-fixes
       - clean-structure
       - assistant-work
       - quality-hardening-batch-2026-12

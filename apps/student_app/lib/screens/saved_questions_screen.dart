@@ -24,6 +24,10 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
   String selectedSubjectId = 'all';
   String selectedTopicId = 'all';
   final Set<String> removingQuestionIds = {};
+  final Map<String, String> selectedOptions = {};
+  final Map<String, Map<String, dynamic>> checkedResults = {};
+  final Set<String> revealedQuestionIds = {};
+  final Set<String> checkingQuestionIds = {};
 
   @override
   void initState() {
@@ -74,6 +78,36 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
           en: 'Could not remove the question. Please try again.',
         )),
       ));
+    }
+  }
+
+  Future<void> _checkAnswer(String questionId, LanguageService language) async {
+    final selectedId = selectedOptions[questionId];
+    if (selectedId == null || checkingQuestionIds.contains(questionId)) return;
+
+    setState(() => checkingQuestionIds.add(questionId));
+    try {
+      final result = await _bookmarkService.checkSavedQuestionAnswer(
+        questionId,
+        selectedId,
+      );
+      if (!mounted) return;
+      setState(() {
+        checkedResults[questionId] = result;
+        revealedQuestionIds.add(questionId);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(language.text(
+          hi: 'उत्तर की जाँच नहीं हो सकी। कृपया दोबारा प्रयास करें।',
+          en: 'Could not verify the answer. Please try again.',
+        )),
+      ));
+    } finally {
+      if (mounted) {
+        setState(() => checkingQuestionIds.remove(questionId));
+      }
     }
   }
 
@@ -319,37 +353,260 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
           ),
           children: [
             Divider(height: 10, color: context.tk.border),
-            Align(alignment: Alignment.centerLeft, child: Text(
-              language.text(hi: 'विकल्प', en: 'Options'),
-              style: TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 12),
-            )),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    language.text(
+                      hi: 'विकल्प (उत्तर जाँचने के लिए चुनें)',
+                      en: 'Options (tap to practice)',
+                    ),
+                    style: TextStyle(
+                      color: navy,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                if (q['correct_option_id'] != null)
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        if (revealedQuestionIds.contains(id)) {
+                          revealedQuestionIds.remove(id);
+                        } else {
+                          revealedQuestionIds.add(id);
+                        }
+                      });
+                    },
+                    icon: Icon(
+                      revealedQuestionIds.contains(id)
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 16,
+                    ),
+                    label: Text(
+                      revealedQuestionIds.contains(id)
+                          ? language.text(hi: 'उत्तर छिपाएँ', en: 'Hide Answer')
+                          : language.text(hi: 'उत्तर देखें', en: 'Show Answer'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: navy,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             if (options.isEmpty)
-              Text(language.text(hi: 'इस प्रश्न के विकल्प उपलब्ध नहीं हैं।', en: 'Options are not available for this question.'),
-                style: TextStyle(color: context.tk.textSecondary, fontSize: 12))
-            else
+              Text(
+                language.text(
+                  hi: 'इस प्रश्न के विकल्प उपलब्ध नहीं हैं।',
+                  en: 'Options are not available for this question.',
+                ),
+                style: TextStyle(color: context.tk.textSecondary, fontSize: 12),
+              )
+            else ...[
               ...options.asMap().entries.map((entry) {
                 final option = entry.value;
-                final optionText = _localized(option, language,
-                    'option_text_hi', 'option_text_en', 'option_text');
-                return Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 7),
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: context.tk.surfaceSoft,
-                    border: Border.all(color: context.tk.border),
-                    borderRadius: BorderRadius.circular(10),
+                final optionId = option['id']?.toString() ?? '';
+                final optionText = _localized(
+                  option,
+                  language,
+                  'option_text_hi',
+                  'option_text_en',
+                  'option_text',
+                );
+                final result = checkedResults[id];
+                final isRevealed =
+                    revealedQuestionIds.contains(id) || result != null;
+                final correctOptionId =
+                    (result?['correct_option_id'] ?? q['correct_option_id'])
+                        ?.toString();
+                final isSelected = selectedOptions[id] == optionId;
+                final isCorrectOption =
+                    isRevealed &&
+                    correctOptionId != null &&
+                    optionId == correctOptionId;
+                final isWrongSelected =
+                    isRevealed && isSelected && !isCorrectOption;
+
+                Color bgColor = context.tk.surfaceSoft;
+                Color borderColor = context.tk.border;
+                IconData? statusIcon;
+                Color? statusColor;
+
+                if (isCorrectOption) {
+                  bgColor = context.tk.successSoft;
+                  borderColor = context.tk.success;
+                  statusIcon = Icons.check_circle_rounded;
+                  statusColor = context.tk.success;
+                } else if (isWrongSelected) {
+                  bgColor = context.tk.errorSoft;
+                  borderColor = context.tk.error;
+                  statusIcon = Icons.cancel_rounded;
+                  statusColor = context.tk.error;
+                } else if (isSelected) {
+                  bgColor = context.tk.primarySoft;
+                  borderColor = navy;
+                }
+
+                return InkWell(
+                  onTap: isRevealed
+                      ? null
+                      : () => setState(() => selectedOptions[id] = optionId),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bgColor,
+                      border: Border.all(
+                        color: borderColor,
+                        width: (isSelected || isCorrectOption || isWrongSelected)
+                            ? 1.4
+                            : 1,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${String.fromCharCode(65 + entry.key)}.',
+                          style: TextStyle(
+                            color: statusColor ?? navy,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            optionText,
+                            style: TextStyle(
+                              color: context.tk.textPrimary,
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        if (statusIcon != null) ...[
+                          const SizedBox(width: 6),
+                          Icon(statusIcon, color: statusColor, size: 18),
+                        ],
+                      ],
+                    ),
                   ),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${String.fromCharCode(65 + entry.key)}.',
-                      style: TextStyle(color: navy, fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(optionText,
-                      style: TextStyle(color: context.tk.textPrimary, fontSize: 12, height: 1.4))),
-                  ]),
                 );
               }),
+              if (checkedResults[id] == null &&
+                  !revealedQuestionIds.contains(id))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 6),
+                    child: ElevatedButton.icon(
+                      onPressed: (selectedOptions[id] == null ||
+                              checkingQuestionIds.contains(id))
+                          ? null
+                          : () => _checkAnswer(id, language),
+                      icon: checkingQuestionIds.contains(id)
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.fact_check_outlined, size: 16),
+                      label: Text(
+                        language.text(hi: 'उत्तर जाँचें', en: 'Check Answer'),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Builder(
+                builder: (context) {
+                  final result = checkedResults[id];
+                  final isRevealed =
+                      revealedQuestionIds.contains(id) || result != null;
+                  if (!isRevealed) return const SizedBox.shrink();
+
+                  final explanationSource = result ?? q;
+                  final explanation = _localized(
+                    explanationSource,
+                    language,
+                    'explanation_text_hi',
+                    'explanation_text_en',
+                    'explanation_text',
+                  ).trim();
+
+                  if (explanation.isEmpty) return const SizedBox.shrink();
+
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 6, bottom: 6),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: context.tk.goldSoft,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: context.tk.warning.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.lightbulb_outline_rounded,
+                              color: context.tk.warning,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              language.text(hi: 'व्याख्या', en: 'Explanation'),
+                              style: TextStyle(
+                                color: navy,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          explanation,
+                          style: TextStyle(
+                            color: context.tk.textSecondary,
+                            fontSize: 12,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 5),
             Row(children: [
               Expanded(child: Text(_savedDate(q['saved_at'], language),
@@ -397,7 +654,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.cloud_off_rounded, color: context.tk.textMuted, size: 48),
         const SizedBox(height: 12),
-        Text(language.text(hi: 'Saved Questions लोड नहीं हो सके。',
+        Text(language.text(hi: 'Saved Questions लोड नहीं हो सके।',
           en: 'Could not load Saved Questions.'), textAlign: TextAlign.center,
           style: TextStyle(color: context.tk.textPrimary, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
@@ -427,9 +684,9 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
           style: TextStyle(color: context.tk.textPrimary, fontWeight: FontWeight.w800, fontSize: 15)),
         const SizedBox(height: 6),
         Text(firstSave
-          ? language.text(hi: 'किसी Test में Bookmark दबाएँ। वह प्रश्न यहाँ दिखाई देगा。',
+          ? language.text(hi: 'किसी Test में Bookmark दबाएँ। वह प्रश्न यहाँ दिखाई देगा।',
               en: 'Bookmark a question during a test and it will appear here.')
-          : language.text(hi: 'Search या Filters बदलकर फिर प्रयास करें。',
+          : language.text(hi: 'Search या Filters बदलकर फिर प्रयास करें।',
               en: 'Try changing your search or filters.'),
           textAlign: TextAlign.center,
           style: TextStyle(color: context.tk.textSecondary, fontSize: 12, height: 1.5)),

@@ -55,10 +55,12 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
   }
 
   // Tests को दोबारा Load करें
-  void refreshTests() {
+  Future<void> refreshTests() async {
+    final nextFuture = loadTests();
     setState(() {
-      testsFuture = loadTests();
+      testsFuture = nextFuture;
     });
+    await nextFuture;
   }
 
   // Instructions Screen खोलने का Function
@@ -127,14 +129,13 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                     'Tests लोड नहीं हो सके।',
                     style: TextStyle(fontSize: 16),
                   ),
-                  if (snapshot.error != null) ...[
-                    const SizedBox(height: 8),
-                    SelectableText(
-                      snapshot.error.toString(),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: this.context.tk.textSecondary),
-                    ),
-                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'कृपया इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।\nPlease check your internet connection and try again.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 12, color: this.context.tk.textSecondary),
+                  ),
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
                     onPressed: refreshTests,
@@ -152,7 +153,7 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
         // कोई Published Test उपलब्ध नहीं है
         if (tests.isEmpty) {
           return RefreshIndicator(
-            onRefresh: () async => refreshTests(),
+            onRefresh: refreshTests,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
@@ -181,7 +182,7 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
 
         // सभी Published Tests की Searchable List दिखाएँ
         return RefreshIndicator(
-          onRefresh: () async => refreshTests(),
+          onRefresh: refreshTests,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [

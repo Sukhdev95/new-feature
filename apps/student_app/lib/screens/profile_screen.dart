@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'testkosh_theme.dart';
 
 import 'auth_screen.dart';
+import 'revision_screen.dart';
+import 'saved_questions_screen.dart';
 import '../services/fcm_service.dart';
 // App की भाषा प्राप्त करने और बदलने की Service
 import '../services/language_service.dart';
@@ -388,6 +390,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Icons.email_outlined,
                       language.text(hi: 'ईमेल पता', en: 'Email Address'),
                       email,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              _profileSectionTitle(
+                language.text(hi: 'अध्ययन और रिवीजन', en: 'Study & Revision'),
+                Icons.menu_book_rounded,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: tk.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: tk.border),
+                ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.auto_fix_high_rounded, color: navy),
+                      title: Text(
+                        language.text(hi: 'रिवीजन हब', en: 'Revision Hub'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        language.text(
+                          hi: 'गलत और छूटे हुए प्रश्नों का अभ्यास करें',
+                          en: 'Practice wrong and unanswered questions',
+                        ),
+                        style: TextStyle(color: tk.textSecondary, fontSize: 12),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const RevisionScreen()),
+                      ),
+                    ),
+                    Divider(height: 1, color: tk.border),
+                    ListTile(
+                      leading: Icon(Icons.bookmarks_outlined, color: navy),
+                      title: Text(
+                        language.text(hi: 'सेव किए गए प्रश्न', en: 'Saved Questions'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        language.text(
+                          hi: 'बुकमार्क किए गए प्रश्नों को दोबारा देखें',
+                          en: 'Review your bookmarked questions',
+                        ),
+                        style: TextStyle(color: tk.textSecondary, fontSize: 12),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SavedQuestionsScreen(),
+                        ),
+                      ),
                     ),
                   ],
                 ),

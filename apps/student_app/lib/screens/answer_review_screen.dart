@@ -315,7 +315,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Text(
-                  isHindi ? 'प्रश्न ${index + 1}' : 'Question ${index + 1}',
+                  isHindi ? 'प्रश्न $index' : 'Question $index',
                   style: TextStyle(
                     color: navy,
                     fontWeight: FontWeight.bold,
@@ -323,27 +323,27 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 10),
               const Spacer(),
               Flexible(
-                child: Transform.translate(
-                  offset: const Offset(54, 0),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      _questionStatus(question, isHindi: isHindi),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: statusColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                      ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    _questionStatus(question, isHindi: isHindi),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
                     ),
                   ),
                 ),

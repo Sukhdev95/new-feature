@@ -263,29 +263,45 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final language = LanguageService.of(context);
-    return Scaffold(
-      backgroundColor: context.tk.background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leading: _selectedExamKey == null
-            ? null
-            : IconButton(
-                tooltip: language.text(hi: 'सभी परीक्षाएँ', en: 'All exams'),
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => setState(() {
+    return PopScope(
+      canPop: _selectedExamKey == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedExamKey != null) {
+          setState(() {
+            _selectedExamKey = null;
+            _selectedExamLabel = null;
+          });
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.tk.background,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            tooltip: _selectedExamKey == null
+                ? language.text(hi: 'वापस जाएँ', en: 'Go back')
+                : language.text(hi: 'सभी श्रेणियाँ', en: 'All categories'),
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () {
+              if (_selectedExamKey != null) {
+                setState(() {
                   _selectedExamKey = null;
                   _selectedExamLabel = null;
-                }),
-              ),
-        title: Text(
-          _selectedExamLabel ??
-              language.text(hi: widget.titleHindi, en: widget.titleEnglish),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                });
+              } else {
+                Navigator.maybePop(context);
+              }
+            },
+          ),
+          title: Text(
+            _selectedExamLabel ??
+                language.text(hi: widget.titleHindi, en: widget.titleEnglish),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          backgroundColor: context.tk.surface,
+          foregroundColor: context.tk.primary,
+          elevation: 0,
         ),
-        backgroundColor: context.tk.surface,
-        foregroundColor: context.tk.primary,
-        elevation: 0,
-      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _testsFuture,
         builder: (context, snapshot) {
@@ -317,10 +333,15 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(snapshot.error.toString(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: context.tk.textSecondary, fontSize: 11)),
+                Text(
+                  language.text(
+                    hi: 'कृपया इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।',
+                    en: 'Please check your internet connection and try again.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: context.tk.textSecondary, fontSize: 12),
+                ),
                 const SizedBox(height: 14),
                 Center(
                   child: OutlinedButton.icon(
@@ -372,7 +393,10 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
           final selectedFolderTests = _selectedExamKey == null
               ? <Map<String, dynamic>>[]
               : (pyqFolders[_selectedExamKey!] ?? <Map<String, dynamic>>[]);
-          final displayTests = widget.testType == 'pyq' ? selectedFolderTests : tests;
+          final displayTests =
+              (widget.testType == 'pyq' || widget.testType == 'current_affairs')
+                  ? selectedFolderTests
+                  : tests;
           final showingPyqFolders =
               (widget.testType == 'pyq' || widget.testType == 'current_affairs') &&
                   _selectedExamKey == null;
@@ -590,6 +614,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
             ),
           );
         },
+      ),
       ),
     );
   }

@@ -1,4 +1,14 @@
 {
+  "name": "testkosh",
+  "private": true,
+  "workspaces": [
+    "apps/admin_web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/admin_web",
+    "build": "npm run build --workspace=apps/admin_web",
+    "lint": "npm run lint --workspace=apps/admin_web"
+  },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5"
