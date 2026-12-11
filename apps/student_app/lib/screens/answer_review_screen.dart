@@ -29,6 +29,9 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
 
   // Summary पर टैप करने पर उसी श्रेणी के प्रश्न दिखाएँ।
   String? _activeFilter;
+  bool _onlyMarkedForReview = false;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
@@ -36,6 +39,7 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     _questionLanguageHintEntry?.remove();
     _questionLanguageHintEntry = null;
     super.dispose();
@@ -612,20 +616,66 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
               .where((q) => q['selected_option_id'] == null)
               .length;
           final wrongCount = questions.length - correctCount - unansweredCount;
+          final markedCount = questions
+              .where((q) => q['is_marked_for_review'] == true)
+              .length;
 
-          // चुने हुए Summary Filter के अनुसार प्रश्न छाँटें।
+          final normalizedQuery = _searchQuery.trim().toLowerCase();
+          final hasActiveFilters = _activeFilter != null ||
+              _onlyMarkedForReview ||
+              normalizedQuery.isNotEmpty;
+
+          // चुने हुए Summary Filter, Marked for Review और Search के अनुसार प्रश्न छाँटें।
           final visibleQuestions = questions.where((question) {
-            switch (_activeFilter) {
-              case 'correct':
-                return question['is_correct'] == true;
-              case 'wrong':
-                return question['is_correct'] != true &&
-                    question['selected_option_id'] != null;
-              case 'skipped':
-                return question['selected_option_id'] == null;
-              default:
-                return true;
+            final matchesStatus = switch (_activeFilter) {
+              'correct' => question['is_correct'] == true,
+              'wrong' => question['is_correct'] != true &&
+                  question['selected_option_id'] != null,
+              'skipped' => question['selected_option_id'] == null,
+              _ => true,
+            };
+            if (!matchesStatus) return false;
+
+            if (_onlyMarkedForReview &&
+                question['is_marked_for_review'] != true) {
+              return false;
             }
+
+            if (normalizedQuery.isNotEmpty) {
+              final buffer = StringBuffer()
+                ..write(question['question_text_hi'] ?? '')
+                ..write(' ')
+                ..write(question['question_text_en'] ?? '')
+                ..write(' ')
+                ..write(question['question_text'] ?? '')
+                ..write(' ')
+                ..write(question['explanation_text_hi'] ?? '')
+                ..write(' ')
+                ..write(question['explanation_text_en'] ?? '')
+                ..write(' ')
+                ..write(question['explanation_text'] ?? '');
+
+              final options = question['options'];
+              if (options is List) {
+                for (final opt in options) {
+                  if (opt is Map) {
+                    buffer
+                      ..write(' ')
+                      ..write(opt['option_text_hi'] ?? '')
+                      ..write(' ')
+                      ..write(opt['option_text_en'] ?? '')
+                      ..write(' ')
+                      ..write(opt['option_text'] ?? '');
+                  }
+                }
+              }
+
+              if (!buffer.toString().toLowerCase().contains(normalizedQuery)) {
+                return false;
+              }
+            }
+
+            return true;
           }).toList();
 
           return RefreshIndicator(
@@ -639,7 +689,9 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
             },
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              itemCount: visibleQuestions.length + 1,
+              itemCount: visibleQuestions.isEmpty
+                  ? 2
+                  : visibleQuestions.length + 1,
               itemBuilder: (context, index) {
                 if (index == 0) {
                   // शीर्ष Summary Header
@@ -723,18 +775,209 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 11),
+                        TextField(
+                          controller: _searchController,
+                          onChanged: (value) => setState(() {
+                            _searchQuery = value;
+                          }),
+                          style: TextStyle(
+                            color: context.tk.textPrimary,
+                            fontSize: 13.5,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: isHindi
+                                ? 'प्रश्न या विकल्प खोजें...'
+                                : 'Search questions or options...',
+                            hintStyle: TextStyle(
+                              color: context.tk.textMuted,
+                              fontSize: 13,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              color: context.tk.textMuted,
+                              size: 20,
+                            ),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      color: context.tk.textMuted,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: context.tk.surface,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(13),
+                              borderSide: BorderSide(color: context.tk.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(13),
+                              borderSide: BorderSide(color: context.tk.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(13),
+                              borderSide: BorderSide(color: context.tk.primary),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            FilterChip(
+                              selected: _onlyMarkedForReview,
+                              avatar: Icon(
+                                Icons.bookmark_rounded,
+                                size: 16,
+                                color: _onlyMarkedForReview
+                                    ? context.tk.accent
+                                    : context.tk.textMuted,
+                              ),
+                              label: Text(
+                                isHindi
+                                    ? 'रिव्यू के लिए चिह्नित ($markedCount)'
+                                    : 'Marked for Review ($markedCount)',
+                              ),
+                              selectedColor:
+                                  context.tk.accent.withValues(alpha: 0.14),
+                              backgroundColor: context.tk.surface,
+                              labelStyle: TextStyle(
+                                color: _onlyMarkedForReview
+                                    ? context.tk.accent
+                                    : context.tk.textSecondary,
+                                fontSize: 12,
+                                fontWeight: _onlyMarkedForReview
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                              side: BorderSide(
+                                color: _onlyMarkedForReview
+                                    ? context.tk.accent.withValues(alpha: 0.45)
+                                    : context.tk.border,
+                              ),
+                              showCheckmark: false,
+                              onSelected: (selected) => setState(() {
+                                _onlyMarkedForReview = selected;
+                              }),
+                            ),
+                            if (hasActiveFilters)
+                              ActionChip(
+                                avatar: Icon(
+                                  Icons.filter_alt_off_rounded,
+                                  size: 15,
+                                  color: context.tk.primary,
+                                ),
+                                label: Text(
+                                  isHindi ? 'फ़िल्टर हटाएँ' : 'Clear Filters',
+                                  style: TextStyle(
+                                    color: context.tk.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                backgroundColor: context.tk.primarySoft,
+                                side: BorderSide(
+                                  color: context.tk.primary
+                                      .withValues(alpha: 0.25),
+                                ),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {
+                                    _activeFilter = null;
+                                    _onlyMarkedForReview = false;
+                                    _searchQuery = '';
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 8),
                         Text(
-                          _activeFilter == null
+                          !hasActiveFilters
                               ? (isHindi
                                   ? 'प्रत्येक प्रश्न के सही उत्तर और अपनी प्रतिक्रिया देखें।'
                                   : 'Compare your response with the correct answer for each question.')
                               : (isHindi
-                                  ? 'चुनी हुई श्रेणी के प्रश्न दिख रहे हैं। सभी प्रश्न देखने के लिए फिर से उसी संख्या पर टैप करें।'
-                                  : 'Filtered questions are shown. Tap the selected count again to view all questions.'),
+                                  ? '${visibleQuestions.length} में से ${questions.length} प्रश्न दिखाए जा रहे हैं।'
+                                  : 'Showing ${visibleQuestions.length} of ${questions.length} questions.'),
                           style: TextStyle(
                             color: context.tk.textSecondary,
                             fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                if (visibleQuestions.isEmpty) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 28,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.tk.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: context.tk.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.search_off_rounded,
+                          size: 42,
+                          color: context.tk.textMuted,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          isHindi
+                              ? 'फ़िल्टर से मिलता कोई प्रश्न नहीं मिला'
+                              : 'No questions match your filters',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: context.tk.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          isHindi
+                              ? 'सभी प्रश्न देखने के लिए फ़िल्टर या खोज हटाएँ।'
+                              : 'Clear filters or search to view all questions.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: context.tk.textSecondary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _activeFilter = null;
+                              _onlyMarkedForReview = false;
+                              _searchQuery = '';
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 17),
+                          label: Text(
+                            isHindi ? 'सभी प्रश्न दिखाएँ' : 'Show All Questions',
                           ),
                         ),
                       ],

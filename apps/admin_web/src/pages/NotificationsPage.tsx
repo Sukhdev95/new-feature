@@ -69,9 +69,12 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // Announcement को title, message और status से filter करने के लिए
+  // Announcement को title, message, status, priority और expiry से filter करने के लिए
   const [searchText, setSearchText] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState<'all' | 'urgent' | 'important' | 'normal'>('all')
+  const [expiryFilter, setExpiryFilter] = useState<'all' | 'active' | 'expired'>('all')
+  const [sortBy, setSortBy] = useState<'newest' | 'most_reads'>('newest')
 
   // Supabase से Exams और Announcements लोड करें
   async function loadData() {
@@ -416,14 +419,44 @@ export default function NotificationsPage() {
   const totalArchived = announcements.filter(item => item.status === 'archived').length
   const totalReads = Object.values(readCounts).reduce((sum, count) => sum + count, 0)
 
-  // Search और Status Filter के हिसाब से Announcement History दिखाएँ।
-  const filteredAnnouncements = announcements.filter(item => {
-    const query = searchText.trim().toLowerCase()
-    const searchableText = [item.title_hi, item.title_en, item.body_hi, item.body_en, 'सभी Students', priorityLabel(item.priority)].join(' ').toLowerCase()
-    const matchesSearch = !query || searchableText.includes(query)
-    const matchesStatus = statusFilter === 'all' || item.status === statusFilter
-    return matchesSearch && matchesStatus
-  })
+  const hasActiveFilters =
+    searchText.trim().length > 0 ||
+    statusFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    expiryFilter !== 'all' ||
+    sortBy !== 'newest'
+
+  // Search, Status, Priority, Expiry और Sort के हिसाब से Announcement History दिखाएँ।
+  const filteredAnnouncements = announcements
+    .filter(item => {
+      const query = searchText.trim().toLowerCase()
+      const searchableText = [
+        item.title_hi,
+        item.title_en,
+        item.body_hi,
+        item.body_en,
+        'सभी Students',
+        priorityLabel(item.priority),
+      ]
+        .join(' ')
+        .toLowerCase()
+      const matchesSearch = !query || searchableText.includes(query)
+      const matchesStatus = statusFilter === 'all' || item.status === statusFilter
+      const matchesPriority =
+        priorityFilter === 'all' || item.priority === priorityFilter
+      const isExpired =
+        item.expires_at !== null && new Date(item.expires_at).getTime() < Date.now()
+      const matchesExpiry =
+        expiryFilter === 'all' ||
+        (expiryFilter === 'expired' ? isExpired : !isExpired)
+      return matchesSearch && matchesStatus && matchesPriority && matchesExpiry
+    })
+    .sort((a, b) => {
+      if (sortBy === 'most_reads') {
+        return (readCounts[b.id] ?? 0) - (readCounts[a.id] ?? 0)
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    })
 
   return (
     <div className="notifications-page step24-notifications-page">
@@ -665,6 +698,24 @@ export default function NotificationsPage() {
         <div className="step24-toolbar">
           <div className="step24-search"><Search size={17} /><input value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Search Hindi/English title or message..." aria-label="Search announcements" />{searchText && <button type="button" onClick={() => setSearchText('')} aria-label="Clear search"><X size={15} /></button>}</div>
           <div className="step24-status-filter"><label htmlFor="notification-status-filter">Status</label><select id="notification-status-filter" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">All Status</option><option value="published">Published</option><option value="scheduled">Scheduled</option><option value="draft">Draft</option><option value="archived">Archived</option></select></div>
+          <div className="step24-status-filter"><label htmlFor="notification-priority-filter">Priority</label><select id="notification-priority-filter" value={priorityFilter} onChange={event => setPriorityFilter(event.target.value as 'all' | 'urgent' | 'important' | 'normal')}><option value="all">All Priority</option><option value="urgent">Urgent</option><option value="important">Important</option><option value="normal">Normal</option></select></div>
+          <div className="step24-status-filter"><label htmlFor="notification-expiry-filter">Validity</label><select id="notification-expiry-filter" value={expiryFilter} onChange={event => setExpiryFilter(event.target.value as 'all' | 'active' | 'expired')}><option value="all">All</option><option value="active">Active</option><option value="expired">Expired</option></select></div>
+          <div className="step24-status-filter"><label htmlFor="notification-sort-filter">Sort</label><select id="notification-sort-filter" value={sortBy} onChange={event => setSortBy(event.target.value as 'newest' | 'most_reads')}><option value="newest">Newest</option><option value="most_reads">Most Reads</option></select></div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="step24-refresh-btn"
+              onClick={() => {
+                setSearchText('')
+                setStatusFilter('all')
+                setPriorityFilter('all')
+                setExpiryFilter('all')
+                setSortBy('newest')
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
 
         {loading ? (
@@ -674,7 +725,7 @@ export default function NotificationsPage() {
         ) : announcements.length === 0 ? (
           <div className="notification-empty step24-empty"><Bell size={28} /><strong>अभी कोई Announcement नहीं बनाया गया है।</strong><span>Create Announcement से पहली सूचना तैयार करें।</span><button onClick={openNewForm}><Plus size={15} /> Create Announcement</button></div>
         ) : filteredAnnouncements.length === 0 ? (
-          <div className="notification-empty step24-empty"><Search size={28} /><strong>No matching announcements</strong><span>Search या Status Filter बदलकर देखें।</span><button onClick={() => { setSearchText(''); setStatusFilter('all') }}>Clear Search & Filter</button></div>
+          <div className="notification-empty step24-empty"><Search size={28} /><strong>No matching announcements</strong><span>Search या Filter बदलकर देखें।</span><button onClick={() => { setSearchText(''); setStatusFilter('all'); setPriorityFilter('all'); setExpiryFilter('all'); setSortBy('newest') }}>Clear Search & Filter</button></div>
         ) : (
           <div className="notification-table-wrapper">
             <table className="notification-table">

@@ -66,7 +66,7 @@ class BookmarkService {
         .from('questions')
         .select(
           'id, question_text, question_text_hi, question_text_en, marks, '
-          'subject_id, topic_id, '
+          'subject_id, topic_id, question_origin, original_exam_name, original_exam_year, '
           'question_options(id, option_text, option_text_hi, option_text_en, sort_order)',
         )
         .inFilter('id', questionIds)

@@ -22,6 +22,8 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
   late Future<_DailyQuizData> dailyQuizFuture;
   final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'all';
+  String _dateFilter = 'all'; // all | today | week | month
+  String _scoreFilter = 'all'; // all | needs_retry | strong
 
   @override
   void initState() {
@@ -164,10 +166,9 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
           if (snapshot.hasError) {
             return _messageState(
               language.text(hi: 'Daily Quiz लोड नहीं हो सका', en: 'Could not load Daily Quiz'),
-              language.text(hi: 'नीचे दिया गया Error देखकर समस्या पहचानेंगे।', en: 'Use the error below to identify the problem.'),
+              language.text(hi: 'कृपया इंटरनेट कनेक्शन जाँचें और दोबारा प्रयास करें।', en: 'Please check your internet connection and try again.'),
               language.text(hi: 'Retry करें', en: 'Retry'),
               _refresh,
-              details: snapshot.error.toString(),
             );
           }
 
@@ -202,21 +203,49 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
           final completed = data.latestAttempts.length;
           final available = data.quizzes.length - completed;
 
-          // Search और Status Filter के अनुसार Quiz List तैयार करें।
+          // Search, Status, Date और Score Filter के अनुसार Quiz List तैयार करें।
           final query = _searchController.text.trim().toLowerCase();
+          final now = DateTime.now();
           final visibleQuizzes = data.quizzes.where((quiz) {
-            final isCompleted =
-                data.latestAttempts.containsKey(quiz['id'].toString());
+            final attempt = data.latestAttempts[quiz['id'].toString()];
+            final isCompleted = attempt != null;
             final matchesStatus = _selectedFilter == 'all' ||
                 (_selectedFilter == 'new' && !isCompleted) ||
                 (_selectedFilter == 'completed' && isCompleted);
+            if (!matchesStatus) return false;
+
+            if (_dateFilter != 'all') {
+              final created = DateTime.tryParse(
+                quiz['created_at']?.toString() ?? '',
+              )?.toLocal();
+              if (created == null) return false;
+              if (_dateFilter == 'today') {
+                final sameDay = created.year == now.year &&
+                    created.month == now.month &&
+                    created.day == now.day;
+                if (!sameDay) return false;
+              } else if (_dateFilter == 'week') {
+                if (now.difference(created).inDays > 7) return false;
+              } else if (_dateFilter == 'month') {
+                if (now.difference(created).inDays > 30) return false;
+              }
+            }
+
+            if (_scoreFilter != 'all') {
+              if (!isCompleted) return false;
+              final obtained = _toDouble(attempt['obtained_marks']);
+              final total = _toDouble(attempt['total_marks']);
+              final pct = total > 0 ? (obtained / total) * 100 : 0.0;
+              if (_scoreFilter == 'needs_retry' && pct >= 70) return false;
+              if (_scoreFilter == 'strong' && pct < 70) return false;
+            }
+
             final searchableText = [
               quiz['title'],
               quiz['description'],
               _examName(quiz),
             ].whereType<Object>().join(' ').toLowerCase();
-            return matchesStatus &&
-                (query.isEmpty || searchableText.contains(query));
+            return query.isEmpty || searchableText.contains(query);
           }).toList();
 
           return RefreshIndicator(
@@ -332,6 +361,75 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                       count: completed,
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                // Date Range & Score Filter Chips
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _secondaryChip(
+                        label: language.text(hi: 'आज', en: 'Today'),
+                        selected: _dateFilter == 'today',
+                        onTap: () => setState(() =>
+                            _dateFilter = _dateFilter == 'today' ? 'all' : 'today'),
+                      ),
+                      const SizedBox(width: 7),
+                      _secondaryChip(
+                        label: language.text(hi: 'पिछले 7 दिन', en: 'Last 7 Days'),
+                        selected: _dateFilter == 'week',
+                        onTap: () => setState(() =>
+                            _dateFilter = _dateFilter == 'week' ? 'all' : 'week'),
+                      ),
+                      const SizedBox(width: 7),
+                      _secondaryChip(
+                        label: language.text(hi: 'इस माह', en: 'Last 30 Days'),
+                        selected: _dateFilter == 'month',
+                        onTap: () => setState(() =>
+                            _dateFilter = _dateFilter == 'month' ? 'all' : 'month'),
+                      ),
+                      const SizedBox(width: 7),
+                      _secondaryChip(
+                        label: language.text(hi: 'कम स्कोर (<70%)', en: 'Retry (<70%)'),
+                        selected: _scoreFilter == 'needs_retry',
+                        onTap: () => setState(() => _scoreFilter =
+                            _scoreFilter == 'needs_retry' ? 'all' : 'needs_retry'),
+                      ),
+                      const SizedBox(width: 7),
+                      _secondaryChip(
+                        label: language.text(hi: 'मज़बूत (≥70%)', en: 'Strong (≥70%)'),
+                        selected: _scoreFilter == 'strong',
+                        onTap: () => setState(() => _scoreFilter =
+                            _scoreFilter == 'strong' ? 'all' : 'strong'),
+                      ),
+                      if (_dateFilter != 'all' ||
+                          _scoreFilter != 'all' ||
+                          _selectedFilter != 'all' ||
+                          _searchController.text.isNotEmpty) ...[
+                        const SizedBox(width: 7),
+                        ActionChip(
+                          avatar: Icon(Icons.clear_all_rounded,
+                              size: 16, color: this.context.tk.error),
+                          label: Text(
+                            language.text(hi: 'साफ करें', en: 'Reset'),
+                            style: TextStyle(
+                              color: this.context.tk.error,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {
+                              _selectedFilter = 'all';
+                              _dateFilter = 'all';
+                              _scoreFilter = 'all';
+                            });
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
 
@@ -515,6 +613,28 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
         color: selected ? navy.withValues(alpha: 0.25) : context.tk.border,
       ),
       onSelected: (_) => setState(() => _selectedFilter = value),
+    );
+  }
+
+  Widget _secondaryChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      selected: selected,
+      label: Text(label),
+      selectedColor: context.tk.primarySoft,
+      backgroundColor: context.tk.surface,
+      labelStyle: TextStyle(
+        color: selected ? navy : context.tk.textSecondary,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        fontSize: 11,
+      ),
+      side: BorderSide(
+        color: selected ? navy : context.tk.border,
+      ),
+      onSelected: (_) => onTap(),
     );
   }
 

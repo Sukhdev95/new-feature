@@ -18,8 +18,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   List<Map<String, dynamic>> _notifications = [];
   bool _loading = true;
+  bool _markingAllRead = false;
   String? _error;
   String _selectedFilter = 'all';
+  String _priorityFilter = 'all'; // all | urgent | important | normal
 
   @override
   void initState() {
@@ -96,11 +98,54 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
+      final language = LanguageService.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
+        SnackBar(
+          content: Text(
+            language.text(
+              hi: 'सूचना खोली नहीं जा सकी। कृपया दोबारा प्रयास करें।',
+              en: 'Could not open notification. Please try again.',
+            ),
+          ),
+        ),
       );
+    }
+  }
+
+  Future<void> _markAllAsRead() async {
+    if (_markingAllRead) return;
+    final unreadItems =
+        _notifications.where((item) => item['is_read'] != true).toList();
+    if (unreadItems.isEmpty) return;
+
+    setState(() => _markingAllRead = true);
+    try {
+      await Future.wait(
+        unreadItems.map((item) => _service.markAsRead(item['id'].toString())),
+      );
+      if (!mounted) return;
+      setState(() {
+        for (final item in _notifications) {
+          item['is_read'] = true;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      final language = LanguageService.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            language.text(
+              hi: 'सभी सूचनाएँ पढ़ी हुई मार्क नहीं हो सकीं।',
+              en: 'Could not mark all notifications as read.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _markingAllRead = false);
     }
   }
 
@@ -156,6 +201,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           (_selectedFilter == 'unread' && !isRead) ||
           (_selectedFilter == 'read' && isRead);
 
+      final priority = (item['priority'] ?? 'normal').toString().toLowerCase();
+      final matchesPriority = _priorityFilter == 'all' ||
+          (_priorityFilter == 'urgent' && priority == 'urgent') ||
+          (_priorityFilter == 'important' && priority == 'important') ||
+          (_priorityFilter == 'normal' &&
+              priority != 'urgent' &&
+              priority != 'important');
+
       final titleHi = (item['title_hi'] ?? '').toString().toLowerCase();
       final titleEn = (item['title_en'] ?? '').toString().toLowerCase();
       final bodyHi = (item['body_hi'] ?? '').toString().toLowerCase();
@@ -166,7 +219,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           bodyHi.contains(query) ||
           bodyEn.contains(query);
 
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesPriority && matchesSearch;
     }).toList();
   }
 
@@ -233,6 +286,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          if (unreadCount > 0)
+            IconButton(
+              onPressed: (_loading || _markingAllRead) ? null : _markAllAsRead,
+              icon: _markingAllRead
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.done_all_rounded),
+              tooltip: language.text(
+                hi: 'सभी पढ़ी हुई मार्क करें',
+                en: 'Mark all as read',
+              ),
+            ),
           IconButton(
             onPressed: _loading ? null : _loadNotifications,
             icon: Icon(Icons.refresh_rounded),
@@ -253,7 +324,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     hi: 'सूचनाएँ लोड नहीं हो सकीं',
                     en: 'Could not load notifications',
                   ),
-                  subtitle: _error!,
+                  subtitle: language.text(
+                    hi: 'कृपया इंटरनेट कनेक्शन जाँचें और ऊपर Refresh दबाएँ।',
+                    en: 'Please check your internet connection and tap refresh.',
+                  ),
                 )
               : RefreshIndicator(
                   onRefresh: _loadNotifications,
@@ -377,6 +451,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       // All / Unread / Read Filter
                       Wrap(
                         spacing: 9,
+                        runSpacing: 8,
                         children: [
                           _filterChip(
                             value: 'all',
@@ -394,6 +469,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             count: readCount,
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      // Priority Filter Chips
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _priorityChip(
+                              value: 'all',
+                              label: language.text(hi: 'सभी प्राथमिकता', en: 'All Priority'),
+                            ),
+                            const SizedBox(width: 7),
+                            _priorityChip(
+                              value: 'urgent',
+                              label: language.text(hi: 'अति महत्वपूर्ण', en: 'Urgent'),
+                            ),
+                            const SizedBox(width: 7),
+                            _priorityChip(
+                              value: 'important',
+                              label: language.text(hi: 'महत्वपूर्ण', en: 'Important'),
+                            ),
+                            const SizedBox(width: 7),
+                            _priorityChip(
+                              value: 'normal',
+                              label: language.text(hi: 'सामान्य', en: 'Normal'),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 14),
 
@@ -494,6 +597,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             : context.tk.border,
       ),
       onSelected: (_) => setState(() => _selectedFilter = value),
+    );
+  }
+
+  // Priority Filter Chip
+  Widget _priorityChip({
+    required String value,
+    required String label,
+  }) {
+    final selected = _priorityFilter == value;
+    final chipColor = value == 'all'
+        ? context.tk.primary
+        : _priorityColor(context, value);
+
+    return ChoiceChip(
+      selected: selected,
+      label: Text(label),
+      selectedColor: chipColor.withValues(alpha: 0.14),
+      backgroundColor: context.tk.surface,
+      labelStyle: TextStyle(
+        color: selected ? chipColor : context.tk.textSecondary,
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+      ),
+      side: BorderSide(
+        color: selected
+            ? chipColor.withValues(alpha: 0.45)
+            : context.tk.border,
+      ),
+      onSelected: (_) => setState(() => _priorityFilter = value),
     );
   }
 

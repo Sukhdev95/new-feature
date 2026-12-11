@@ -23,6 +23,8 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
   String searchQuery = '';
   String selectedSubjectId = 'all';
   String selectedTopicId = 'all';
+  String selectedOrigin = 'all'; // all | pyq | practice
+  String sortOrder = 'newest'; // newest | oldest
   final Set<String> removingQuestionIds = {};
   final Map<String, String> selectedOptions = {};
   final Map<String, Map<String, dynamic>> checkedResults = {};
@@ -161,15 +163,27 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                 q['subject_id']?.toString() == selectedSubjectId;
             final topicMatch = selectedTopicId == 'all' ||
                 q['topic_id']?.toString() == selectedTopicId;
+            final originVal = (q['question_origin'] ?? '').toString().toLowerCase();
+            final originMatch = selectedOrigin == 'all' ||
+                (selectedOrigin == 'pyq' && originVal == 'pyq') ||
+                (selectedOrigin == 'practice' && originVal != 'pyq');
             final options = List<Map<String, dynamic>>.from(q['question_options'] ?? []);
             final searchable = [
               q['question_text'], q['question_text_hi'], q['question_text_en'],
-              q['subject_name'], q['topic_name'],
+              q['subject_name'], q['topic_name'], q['original_exam_name'],
+              q['original_exam_year'],
               ...options.expand((o) => [o['option_text'], o['option_text_hi'], o['option_text_en']]),
             ].whereType<Object>().join(' ').toLowerCase();
-            return subjectMatch && topicMatch &&
+            return subjectMatch &&
+                topicMatch &&
+                originMatch &&
                 (query.isEmpty || searchable.contains(query));
           }).toList();
+
+          if (sortOrder == 'oldest') {
+            visible.sort((a, b) => (a['saved_at']?.toString() ?? '')
+                .compareTo(b['saved_at']?.toString() ?? ''));
+          }
 
           return RefreshIndicator(
             color: navy,
@@ -181,6 +195,40 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                 _summaryCard(language, questions.length),
                 const SizedBox(height: 14),
                 _searchField(language),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _savedChip(
+                        label: language.text(hi: 'सभी', en: 'All'),
+                        selected: selectedOrigin == 'all',
+                        onTap: () => setState(() => selectedOrigin = 'all'),
+                      ),
+                      const SizedBox(width: 7),
+                      _savedChip(
+                        label: 'PYQ',
+                        selected: selectedOrigin == 'pyq',
+                        onTap: () => setState(() => selectedOrigin = 'pyq'),
+                      ),
+                      const SizedBox(width: 7),
+                      _savedChip(
+                        label: language.text(hi: 'अभ्यास', en: 'Practice'),
+                        selected: selectedOrigin == 'practice',
+                        onTap: () => setState(() => selectedOrigin = 'practice'),
+                      ),
+                      const SizedBox(width: 7),
+                      _savedChip(
+                        label: sortOrder == 'newest'
+                            ? language.text(hi: 'नए पहले', en: 'Newest First')
+                            : language.text(hi: 'पुराने पहले', en: 'Oldest First'),
+                        selected: sortOrder == 'oldest',
+                        onTap: () => setState(() =>
+                            sortOrder = sortOrder == 'newest' ? 'oldest' : 'newest'),
+                      ),
+                    ],
+                  ),
+                ),
                 if (subjects.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   _filterDropdown(language, language.text(
@@ -699,12 +747,34 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
                 searchQuery = '';
                 selectedSubjectId = 'all';
                 selectedTopicId = 'all';
+                selectedOrigin = 'all';
+                sortOrder = 'newest';
               });
             },
             child: Text(language.text(hi: 'सभी Filters हटाएँ', en: 'Clear all filters')),
           ),
         ],
       ]),
+    );
+  }
+
+  Widget _savedChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: context.tk.primarySoft,
+      backgroundColor: context.tk.surface,
+      side: BorderSide(color: selected ? navy : context.tk.border),
+      labelStyle: TextStyle(
+        color: selected ? navy : context.tk.textSecondary,
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      ),
     );
   }
 }

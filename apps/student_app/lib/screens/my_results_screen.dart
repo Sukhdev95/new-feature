@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
+import '../services/language_service.dart';
 import 'result_screen.dart';
 
 // Student के सभी Submitted Attempts की History
@@ -18,8 +19,32 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
   late Future<List<Map<String, dynamic>>> resultsFuture;
   // पुराने Results में Test या Exam के नाम से Search करें।
   String searchQuery = '';
+  String typeFilter = 'all'; // all | pyq | practice_test | daily_quiz | current_affairs | mock_test
+  String dateFilter = 'all'; // all | week | month
+  String scoreFilter = 'all'; // all | high | medium | low
+  String sortBy = 'latest'; // latest | highest_score | highest_accuracy
   // Search Field के Text को Clear Button से नियंत्रित करें
   final TextEditingController searchController = TextEditingController();
+
+  int get _activeFilterCount {
+    int count = 0;
+    if (typeFilter != 'all') count++;
+    if (dateFilter != 'all') count++;
+    if (scoreFilter != 'all') count++;
+    if (sortBy != 'latest') count++;
+    return count;
+  }
+
+  void _clearAllFilters() {
+    searchController.clear();
+    setState(() {
+      searchQuery = '';
+      typeFilter = 'all';
+      dateFilter = 'all';
+      scoreFilter = 'all';
+      sortBy = 'latest';
+    });
+  }
 
   @override
   void dispose() {
@@ -75,7 +100,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
       // इसलिए केवल Test के मौजूद bilingual title और optional PYQ metadata लें।
       final testResponse = await supabase
           .from('tests')
-          .select('id, title, title_hi, title_en, original_exam_name')
+          .select('id, title, title_hi, title_en, test_type, original_exam_name')
           .inFilter('id', testIds);
 
       for (final item in testResponse as List) {
@@ -111,6 +136,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
       return {
         ...attempt,
         'test_title': test?['title_hi'] ?? test?['title'] ?? test?['title_en'] ?? 'Test',
+        'test_type': test?['test_type']?.toString() ?? '',
         'exam_name': examName,
         'attempt_number': attemptNumber,
       };
@@ -216,13 +242,80 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
             );
           }
 
-          // Search में Test Title और Exam Name दोनों शामिल रखें।
+          // Search, Test Type, Date Range, Score Tier और Sort लागू करें।
+          final language = LanguageService.of(context);
+          final now = DateTime.now();
+          final query = searchQuery.trim().toLowerCase();
           final filteredResults = results.where((item) {
             final searchableText =
                 "${item['test_title'] ?? ''} ${item['exam_name'] ?? ''}"
                     .toLowerCase();
-            return searchableText.contains(searchQuery.trim().toLowerCase());
+            if (query.isNotEmpty && !searchableText.contains(query)) {
+              return false;
+            }
+
+            if (typeFilter != 'all') {
+              final tType = (item['test_type'] ?? '').toString().toLowerCase();
+              if (typeFilter == 'practice_test') {
+                if (tType != 'practice_test' &&
+                    tType != 'practice' &&
+                    tType != 'mixed_test' &&
+                    tType != 'topic_test') {
+                  return false;
+                }
+              } else if (typeFilter == 'mock_test') {
+                if (tType != 'mock_test' &&
+                    tType != 'mock' &&
+                    tType != 'full_mock') {
+                  return false;
+                }
+              } else if (tType != typeFilter) {
+                return false;
+              }
+            }
+
+            if (dateFilter != 'all') {
+              final dt = DateTime.tryParse(
+                (item['submitted_at'] ?? item['started_at'] ?? item['created_at'] ?? '')
+                    .toString(),
+              )?.toLocal();
+              if (dt == null) return false;
+              final days = now.difference(dt).inDays;
+              if (dateFilter == 'week' && days > 7) return false;
+              if (dateFilter == 'month' && days > 30) return false;
+            }
+
+            if (scoreFilter != 'all') {
+              final obtained = _toDouble(item['obtained_marks']);
+              final total = _toDouble(item['total_marks']);
+              final pct = total > 0 ? (obtained / total) * 100 : 0.0;
+              if (scoreFilter == 'high' && pct < 75) return false;
+              if (scoreFilter == 'medium' && (pct < 50 || pct >= 75)) {
+                return false;
+              }
+              if (scoreFilter == 'low' && pct >= 50) return false;
+            }
+
+            return true;
           }).toList();
+
+          if (sortBy == 'highest_score') {
+            filteredResults.sort((a, b) {
+              final totalA = _toDouble(a['total_marks']);
+              final totalB = _toDouble(b['total_marks']);
+              final pctA = totalA > 0 ? _toDouble(a['obtained_marks']) / totalA : 0.0;
+              final pctB = totalB > 0 ? _toDouble(b['obtained_marks']) / totalB : 0.0;
+              return pctB.compareTo(pctA);
+            });
+          } else if (sortBy == 'highest_accuracy') {
+            filteredResults.sort((a, b) {
+              final attA = _toInt(a['attempted_questions']);
+              final attB = _toInt(b['attempted_questions']);
+              final accA = attA > 0 ? _toInt(a['correct_answers']) / attA : 0.0;
+              final accB = attB > 0 ? _toInt(b['correct_answers']) / attB : 0.0;
+              return accB.compareTo(accA);
+            });
+          }
 
           return RefreshIndicator(
             onRefresh: _refresh,
@@ -351,39 +444,151 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                 if (index == 1) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 14),
-                    child: TextField(
-                      controller: searchController,
-                      onChanged: (value) =>
-                          setState(() => searchQuery = value),
-                      decoration: InputDecoration(
-                        hintText: 'Test या Exam खोजें / Search',
-                        prefixIcon: Icon(Icons.search),
-                        suffixIcon: searchQuery.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                onPressed: () {
-                                  // Search Box का Text और Filter दोनों Clear करें
-                                  searchController.clear();
-                                  setState(() => searchQuery = '');
-                                },
-                                icon: Icon(Icons.close),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: searchController,
+                                onChanged: (value) =>
+                                    setState(() => searchQuery = value),
+                                decoration: InputDecoration(
+                                  hintText: language.text(
+                                    hi: 'Test या Exam खोजें...',
+                                    en: 'Search test or exam...',
+                                  ),
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: searchQuery.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: language.text(
+                                              hi: 'साफ करें', en: 'Clear'),
+                                          onPressed: () {
+                                            searchController.clear();
+                                            setState(() => searchQuery = '');
+                                          },
+                                          icon: const Icon(Icons.close),
+                                        ),
+                                  filled: true,
+                                  fillColor: this.context.tk.surface,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
                               ),
-                        filled: true,
-                        fillColor: this.context.tk.surface,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              onPressed: () => _openFilterSheet(language),
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: Text(
+                                _activeFilterCount == 0
+                                    ? language.text(hi: 'फ़िल्टर', en: 'Filters')
+                                    : '${language.text(hi: 'फ़िल्टर', en: 'Filters')} ($_activeFilterCount)',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _activeFilterCount > 0
+                                    ? Colors.white
+                                    : this.context.tk.primary,
+                                backgroundColor: _activeFilterCount > 0
+                                    ? this.context.tk.primary
+                                    : this.context.tk.surface,
+                                side: BorderSide(color: this.context.tk.primary),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _resultChip(
+                                label: language.text(hi: 'पिछले 7 दिन', en: 'Last 7 Days'),
+                                selected: dateFilter == 'week',
+                                onTap: () => setState(() =>
+                                    dateFilter = dateFilter == 'week' ? 'all' : 'week'),
+                              ),
+                              const SizedBox(width: 7),
+                              _resultChip(
+                                label: language.text(hi: 'पिछले 30 दिन', en: 'Last 30 Days'),
+                                selected: dateFilter == 'month',
+                                onTap: () => setState(() =>
+                                    dateFilter = dateFilter == 'month' ? 'all' : 'month'),
+                              ),
+                              const SizedBox(width: 7),
+                              _resultChip(
+                                label: language.text(hi: 'बेहतरीन (≥75%)', en: 'Top (≥75%)'),
+                                selected: scoreFilter == 'high',
+                                onTap: () => setState(() =>
+                                    scoreFilter = scoreFilter == 'high' ? 'all' : 'high'),
+                              ),
+                              const SizedBox(width: 7),
+                              _resultChip(
+                                label: language.text(hi: 'सुधार ज़रूरी (<50%)', en: 'Needs Work (<50%)'),
+                                selected: scoreFilter == 'low',
+                                onTap: () => setState(() =>
+                                    scoreFilter = scoreFilter == 'low' ? 'all' : 'low'),
+                              ),
+                              if (_activeFilterCount > 0 || searchQuery.isNotEmpty) ...[
+                                const SizedBox(width: 7),
+                                ActionChip(
+                                  avatar: Icon(Icons.clear_all_rounded,
+                                      size: 16, color: this.context.tk.error),
+                                  label: Text(
+                                    language.text(hi: 'साफ करें', en: 'Reset'),
+                                    style: TextStyle(
+                                      color: this.context.tk.error,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  onPressed: _clearAllFilters,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 }
 
                 if (filteredResults.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.all(22),
-                    child: Center(
-                      child: Text('कोई Result नहीं मिला। Search बदलकर देखें।'),
+                  return Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      children: [
+                        Text(
+                          language.text(
+                            hi: 'चुने गए फ़िल्टर से कोई Result नहीं मिला।',
+                            en: 'No results match the selected filters.',
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 10),
+                        TextButton.icon(
+                          onPressed: _clearAllFilters,
+                          icon: const Icon(Icons.refresh_rounded, size: 17),
+                          label: Text(
+                            language.text(
+                              hi: 'सभी फ़िल्टर हटाएँ',
+                              en: 'Clear all filters',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 }
@@ -394,6 +599,227 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _resultChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: context.tk.primarySoft,
+      backgroundColor: context.tk.surface,
+      side: BorderSide(
+        color: selected ? context.tk.primary : context.tk.border,
+      ),
+      labelStyle: TextStyle(
+        color: selected ? context.tk.primary : context.tk.textSecondary,
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      ),
+    );
+  }
+
+  void _openFilterSheet(LanguageService language) {
+    String tempType = typeFilter;
+    String tempDate = dateFilter;
+    String tempScore = scoreFilter;
+    String tempSort = sortBy;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.tk.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            Widget sheetChip(String label, bool isSelected, VoidCallback onTap) {
+              return ChoiceChip(
+                label: Text(label),
+                selected: isSelected,
+                onSelected: (_) => onTap(),
+                selectedColor: context.tk.primarySoft,
+                labelStyle: TextStyle(
+                  color: isSelected
+                      ? context.tk.primary
+                      : context.tk.textSecondary,
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              );
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              language.text(
+                                hi: 'परिणाम फ़िल्टर और क्रम',
+                                en: 'Filter & Sort Results',
+                              ),
+                              style: TextStyle(
+                                color: context.tk.primary,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                tempType = 'all';
+                                tempDate = 'all';
+                                tempScore = 'all';
+                                tempSort = 'latest';
+                              });
+                            },
+                            child: Text(
+                              language.text(hi: 'रीसेट करें', en: 'Reset'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        language.text(hi: 'टेस्ट का प्रकार', en: 'Test Type'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          sheetChip(language.text(hi: 'सभी', en: 'All'),
+                              tempType == 'all',
+                              () => setSheetState(() => tempType = 'all')),
+                          sheetChip('PYQ', tempType == 'pyq',
+                              () => setSheetState(() => tempType = 'pyq')),
+                          sheetChip('Practice', tempType == 'practice_test',
+                              () => setSheetState(() => tempType = 'practice_test')),
+                          sheetChip('Daily Quiz', tempType == 'daily_quiz',
+                              () => setSheetState(() => tempType = 'daily_quiz')),
+                          sheetChip('Current Affairs', tempType == 'current_affairs',
+                              () => setSheetState(() => tempType = 'current_affairs')),
+                          sheetChip('Mock Test', tempType == 'mock_test',
+                              () => setSheetState(() => tempType = 'mock_test')),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        language.text(hi: 'समयावधि', en: 'Date Range'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          sheetChip(language.text(hi: 'सभी समय', en: 'All Time'),
+                              tempDate == 'all',
+                              () => setSheetState(() => tempDate = 'all')),
+                          sheetChip(language.text(hi: 'पिछले 7 दिन', en: 'Last 7 Days'),
+                              tempDate == 'week',
+                              () => setSheetState(() => tempDate = 'week')),
+                          sheetChip(language.text(hi: 'पिछले 30 दिन', en: 'Last 30 Days'),
+                              tempDate == 'month',
+                              () => setSheetState(() => tempDate = 'month')),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        language.text(hi: 'प्रदर्शन स्तर', en: 'Performance Tier'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          sheetChip(language.text(hi: 'सभी', en: 'All'),
+                              tempScore == 'all',
+                              () => setSheetState(() => tempScore = 'all')),
+                          sheetChip(language.text(hi: 'बेहतरीन (≥75%)', en: 'High (≥75%)'),
+                              tempScore == 'high',
+                              () => setSheetState(() => tempScore = 'high')),
+                          sheetChip(language.text(hi: 'मध्यम (50-74%)', en: 'Medium (50-74%)'),
+                              tempScore == 'medium',
+                              () => setSheetState(() => tempScore = 'medium')),
+                          sheetChip(language.text(hi: 'सुधार ज़रूरी (<50%)', en: 'Needs Work (<50%)'),
+                              tempScore == 'low',
+                              () => setSheetState(() => tempScore = 'low')),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        language.text(hi: 'क्रम (Sort By)', en: 'Sort By'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          sheetChip(language.text(hi: 'नवीनतम पहले', en: 'Latest First'),
+                              tempSort == 'latest',
+                              () => setSheetState(() => tempSort = 'latest')),
+                          sheetChip(language.text(hi: 'सबसे अधिक स्कोर', en: 'Highest Score'),
+                              tempSort == 'highest_score',
+                              () => setSheetState(() => tempSort = 'highest_score')),
+                          sheetChip(language.text(hi: 'सबसे अधिक सटीकता', en: 'Highest Accuracy'),
+                              tempSort == 'highest_accuracy',
+                              () => setSheetState(() => tempSort = 'highest_accuracy')),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            setState(() {
+                              typeFilter = tempType;
+                              dateFilter = tempDate;
+                              scoreFilter = tempScore;
+                              sortBy = tempSort;
+                            });
+                            Navigator.pop(sheetContext);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: context.tk.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            language.text(hi: 'फ़िल्टर लागू करें', en: 'Apply Filters'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

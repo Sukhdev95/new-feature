@@ -45,11 +45,15 @@ type TestAttempt = {
 }
 
 type StudentFilter = 'all' | 'attempted' | 'not-started'
+type AccountStatusFilter = 'all' | 'active' | 'blocked'
+type StudentSort = 'newest' | 'most_attempts' | 'name'
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<StudentFilter>('all')
+  const [accountFilter, setAccountFilter] = useState<AccountStatusFilter>('all')
+  const [sortBy, setSortBy] = useState<StudentSort>('newest')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
@@ -136,11 +140,11 @@ export default function StudentsPage() {
     }
   }
 
-  // Search और Activity Filter दोनों को एक साथ लागू करें
+  // Search, Activity Filter, Account Status और Sort सभी को एक साथ लागू करें
   const filteredStudents = useMemo(() => {
     const searchText = search.trim().toLowerCase()
 
-    return students.filter((student) => {
+    const matching = students.filter((student) => {
       const matchesSearch =
         (student.full_name || '').toLowerCase().includes(searchText) ||
         (student.email || '').toLowerCase().includes(searchText) ||
@@ -152,13 +156,31 @@ export default function StudentsPage() {
         (filter === 'attempted' && attemptCount > 0) ||
         (filter === 'not-started' && attemptCount === 0)
 
-      return matchesSearch && matchesFilter
+      const matchesAccount =
+        accountFilter === 'all' || student.account_status === accountFilter
+
+      return matchesSearch && matchesFilter && matchesAccount
     })
-  }, [students, search, filter])
+
+    return [...matching].sort((a, b) => {
+      if (sortBy === 'most_attempts') {
+        return Number(b.total_attempts ?? 0) - Number(a.total_attempts ?? 0)
+      }
+      if (sortBy === 'name') {
+        const nameA = (a.full_name || a.email || '').toLowerCase()
+        const nameB = (b.full_name || b.email || '').toLowerCase()
+        return nameA.localeCompare(nameB)
+      }
+      const timeA = new Date(a.registered_at || 0).getTime()
+      const timeB = new Date(b.registered_at || 0).getTime()
+      return timeB - timeA
+    })
+  }, [students, search, filter, accountFilter, sortBy])
 
   // Student की संख्या से Summary Cards बनाएं
   const summary = useMemo(() => {
     const active = students.filter((student) => Number(student.total_attempts ?? 0) > 0).length
+    const blocked = students.filter((student) => student.account_status === 'blocked').length
     const attemptsCount = students.reduce(
       (total, student) => total + Number(student.total_attempts ?? 0),
       0,
@@ -168,6 +190,8 @@ export default function StudentsPage() {
       total: students.length,
       active,
       notStarted: students.length - active,
+      blocked,
+      activeAccounts: students.length - blocked,
       attempts: attemptsCount,
     }
   }, [students])
@@ -318,6 +342,76 @@ export default function StudentsPage() {
           </div>
         </div>
 
+        <div
+          className="students-toolbar"
+          style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--admin-border)' }}
+        >
+          <div className="students-filter-group" aria-label="Filter by account status">
+            <button
+              type="button"
+              className={accountFilter === 'all' ? 'active' : ''}
+              onClick={() => setAccountFilter('all')}
+            >
+              All Accounts <span>{summary.total}</span>
+            </button>
+            <button
+              type="button"
+              className={accountFilter === 'active' ? 'active' : ''}
+              onClick={() => setAccountFilter('active')}
+            >
+              Active Account <span>{summary.activeAccounts}</span>
+            </button>
+            <button
+              type="button"
+              className={accountFilter === 'blocked' ? 'active' : ''}
+              onClick={() => setAccountFilter('blocked')}
+            >
+              Blocked <span>{summary.blocked}</span>
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <label
+              htmlFor="students-sort-select"
+              style={{ fontSize: 12, fontWeight: 700, color: 'var(--admin-muted)' }}
+            >
+              Sort by
+            </label>
+            <select
+              id="students-sort-select"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as StudentSort)}
+              style={{
+                padding: '7px 11px',
+                borderRadius: 9,
+                border: '1px solid var(--admin-input-border)',
+                background: 'var(--admin-surface)',
+                color: 'var(--admin-text)',
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              <option value="newest">Newest Registered</option>
+              <option value="most_attempts">Most Attempts</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+            {(search || filter !== 'all' || accountFilter !== 'all' || sortBy !== 'newest') && (
+              <button
+                type="button"
+                className="students-reset-button"
+                onClick={() => {
+                  setSearch('')
+                  setFilter('all')
+                  setAccountFilter('all')
+                  setSortBy('newest')
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
         {loading ? (
           <div className="students-state">
             <RefreshCw size={25} className="students-spin" />
@@ -333,13 +427,15 @@ export default function StudentsPage() {
                 ? 'नया student register होने पर उसकी जानकारी यहाँ दिखाई देगी।'
                 : 'Search या Filter बदलकर दोबारा देखें।'}
             </span>
-            {(search || filter !== 'all') && (
+            {(search || filter !== 'all' || accountFilter !== 'all') && (
               <button
                 type="button"
                 className="students-reset-button"
                 onClick={() => {
                   setSearch('')
                   setFilter('all')
+                  setAccountFilter('all')
+                  setSortBy('newest')
                 }}
               >
                 Clear Search & Filters

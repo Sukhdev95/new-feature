@@ -32,6 +32,13 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
   late Future<List<Map<String, dynamic>>> _testsFuture;
   String? _selectedExamKey;
   String? _selectedExamLabel;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _statusFilter = 'all'; // all | unattempted | attempted
+  String _yearFilter = 'all';
+  String _shiftFilter = 'all';
+  String _monthFilter = 'all';
+  String _lengthFilter = 'all'; // all | quick | medium | full
 
   @override
   void initState() {
@@ -39,22 +46,79 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
     _testsFuture = _loadTests();
   }
 
-  // केवल चुनी हुई Category के Published Tests दिखाएँ।
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool get _hasActiveFilters =>
+      _searchQuery.trim().isNotEmpty ||
+      _statusFilter != 'all' ||
+      _yearFilter != 'all' ||
+      _shiftFilter != 'all' ||
+      _monthFilter != 'all' ||
+      _lengthFilter != 'all';
+
+  void _resetListFilters() {
+    _searchController.clear();
+    _searchQuery = '';
+    _statusFilter = 'all';
+    _yearFilter = 'all';
+    _shiftFilter = 'all';
+    _monthFilter = 'all';
+    _lengthFilter = 'all';
+  }
+
+  String _monthKey(dynamic createdAt) {
+    if (createdAt == null) return '';
+    final dt = DateTime.tryParse(createdAt.toString())?.toLocal();
+    if (dt == null) return '';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[dt.month - 1]} ${dt.year}';
+  }
+
+  // केवल चुनी हुई Category के Published Tests और Attempt Status दिखाएँ।
   Future<List<Map<String, dynamic>>> _loadTests() async {
-    final response = await Supabase.instance.client
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
+
+    final response = await supabase
         .from('tests')
         .select(
-          'id, title, description, duration_minutes, total_questions, '
-          'total_marks, negative_marking, negative_marks, test_type, '
-          'original_exam_name, original_exam_year, exam_shift',
+          'id, title, title_hi, title_en, description, duration_minutes, '
+          'total_questions, total_marks, negative_marking, negative_marks, '
+          'test_type, original_exam_name, original_exam_year, exam_shift, created_at',
         )
         .eq('is_published', true)
         .eq('test_type', widget.testType)
         .order('created_at', ascending: false);
 
-    return (response as List<dynamic>)
-        .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
+    final attemptedIds = <String>{};
+    if (user != null) {
+      try {
+        final attemptsResponse = await supabase
+            .from('test_attempts')
+            .select('test_id')
+            .eq('user_id', user.id)
+            .eq('status', 'submitted');
+        for (final row in attemptsResponse as List) {
+          final tid = row['test_id']?.toString();
+          if (tid != null) attemptedIds.add(tid);
+        }
+      } catch (_) {
+        // Attempt status लोड न हो पाने पर भी सूची दिखाएँ
+      }
+    }
+
+    return (response as List<dynamic>).map((item) {
+      final map = Map<String, dynamic>.from(item as Map);
+      map['is_attempted'] = attemptedIds.contains(map['id']?.toString());
+      return map;
+    }).toList();
   }
 
   Future<void> _refresh() async {
@@ -240,6 +304,27 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                       ),
                     ),
                   ),
+                  if (test['is_attempted'] == true) ...[
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.tk.successSoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        language.text(hi: 'दिया गया', en: 'Attempted'),
+                        style: TextStyle(
+                          color: context.tk.success,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                   Text(
                     language.text(hi: 'टेस्ट शुरू करें', en: 'Start Test'),
                     style: TextStyle(
@@ -270,6 +355,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
           setState(() {
             _selectedExamKey = null;
             _selectedExamLabel = null;
+            _resetListFilters();
           });
         }
       },
@@ -287,6 +373,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                 setState(() {
                   _selectedExamKey = null;
                   _selectedExamLabel = null;
+                  _resetListFilters();
                 });
               } else {
                 Navigator.maybePop(context);
@@ -393,13 +480,80 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
           final selectedFolderTests = _selectedExamKey == null
               ? <Map<String, dynamic>>[]
               : (pyqFolders[_selectedExamKey!] ?? <Map<String, dynamic>>[]);
-          final displayTests =
+          final baseDisplayTests =
               (widget.testType == 'pyq' || widget.testType == 'current_affairs')
                   ? selectedFolderTests
                   : tests;
           final showingPyqFolders =
               (widget.testType == 'pyq' || widget.testType == 'current_affairs') &&
                   _selectedExamKey == null;
+
+          // Dynamic filter options derived from available tests in this list
+          final availableYears = baseDisplayTests
+              .map((t) => t['original_exam_year']?.toString().trim() ?? '')
+              .where((y) => y.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort((a, b) => b.compareTo(a));
+          final availableShifts = baseDisplayTests
+              .map((t) => t['exam_shift']?.toString().trim() ?? '')
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort();
+          final availableMonths = <String>[];
+          for (final t in baseDisplayTests) {
+            final mk = _monthKey(t['created_at']);
+            if (mk.isNotEmpty && !availableMonths.contains(mk)) {
+              availableMonths.add(mk);
+            }
+          }
+
+          final query = _searchQuery.trim().toLowerCase();
+          final displayTests = baseDisplayTests.where((test) {
+            if (query.isNotEmpty) {
+              final haystack = [
+                test['title'],
+                test['title_hi'],
+                test['title_en'],
+                test['description'],
+                test['original_exam_name'],
+                test['original_exam_year'],
+                test['exam_shift'],
+              ].whereType<Object>().join(' ').toLowerCase();
+              if (!haystack.contains(query)) return false;
+            }
+            final isAttempted = test['is_attempted'] == true;
+            if (_statusFilter == 'attempted' && !isAttempted) return false;
+            if (_statusFilter == 'unattempted' && isAttempted) return false;
+
+            if (widget.testType == 'pyq') {
+              if (_yearFilter != 'all' &&
+                  (test['original_exam_year']?.toString().trim() ?? '') !=
+                      _yearFilter) {
+                return false;
+              }
+              if (_shiftFilter != 'all' &&
+                  (test['exam_shift']?.toString().trim() ?? '') !=
+                      _shiftFilter) {
+                return false;
+              }
+            }
+
+            if (widget.testType == 'current_affairs' && _monthFilter != 'all') {
+              if (_monthKey(test['created_at']) != _monthFilter) return false;
+            }
+
+            if (widget.testType == 'practice_test' && _lengthFilter != 'all') {
+              final qCount = _toInt(test['total_questions']);
+              if (_lengthFilter == 'quick' && qCount > 20) return false;
+              if (_lengthFilter == 'medium' && (qCount <= 20 || qCount > 50)) {
+                return false;
+              }
+              if (_lengthFilter == 'full' && qCount <= 50) return false;
+            }
+            return true;
+          }).toList();
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
@@ -465,6 +619,135 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
+                if (!showingPyqFolders && baseDisplayTests.isNotEmpty) ...[
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                    decoration: InputDecoration(
+                      hintText: language.text(
+                        hi: 'पेपर, वर्ष या शिफ्ट खोजें...',
+                        en: 'Search paper, year or shift...',
+                      ),
+                      prefixIcon: Icon(Icons.search_rounded, color: context.tk.primary),
+                      suffixIcon: _searchQuery.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: language.text(hi: 'साफ करें', en: 'Clear'),
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                      filled: true,
+                      fillColor: context.tk.surface,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: context.tk.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: context.tk.border),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _catChip(
+                          label: language.text(hi: 'सभी', en: 'All'),
+                          selected: _statusFilter == 'all',
+                          onTap: () => setState(() => _statusFilter = 'all'),
+                        ),
+                        const SizedBox(width: 7),
+                        _catChip(
+                          label: language.text(hi: 'नए', en: 'Unattempted'),
+                          selected: _statusFilter == 'unattempted',
+                          onTap: () => setState(() => _statusFilter = 'unattempted'),
+                        ),
+                        const SizedBox(width: 7),
+                        _catChip(
+                          label: language.text(hi: 'दिए हुए', en: 'Attempted'),
+                          selected: _statusFilter == 'attempted',
+                          onTap: () => setState(() => _statusFilter = 'attempted'),
+                        ),
+                        if (widget.testType == 'pyq') ...[
+                          for (final year in availableYears) ...[
+                            const SizedBox(width: 7),
+                            _catChip(
+                              label: year,
+                              selected: _yearFilter == year,
+                              onTap: () => setState(() =>
+                                  _yearFilter = _yearFilter == year ? 'all' : year),
+                            ),
+                          ],
+                          for (final shift in availableShifts) ...[
+                            const SizedBox(width: 7),
+                            _catChip(
+                              label: shift,
+                              selected: _shiftFilter == shift,
+                              onTap: () => setState(() => _shiftFilter =
+                                  _shiftFilter == shift ? 'all' : shift),
+                            ),
+                          ],
+                        ],
+                        if (widget.testType == 'current_affairs')
+                          for (final month in availableMonths) ...[
+                            const SizedBox(width: 7),
+                            _catChip(
+                              label: month,
+                              selected: _monthFilter == month,
+                              onTap: () => setState(() => _monthFilter =
+                                  _monthFilter == month ? 'all' : month),
+                            ),
+                          ],
+                        if (widget.testType == 'practice_test') ...[
+                          const SizedBox(width: 7),
+                          _catChip(
+                            label: language.text(hi: 'छोटा (≤20 Q)', en: 'Quick (≤20 Q)'),
+                            selected: _lengthFilter == 'quick',
+                            onTap: () => setState(() => _lengthFilter =
+                                _lengthFilter == 'quick' ? 'all' : 'quick'),
+                          ),
+                          const SizedBox(width: 7),
+                          _catChip(
+                            label: language.text(hi: 'मध्यम (21-50 Q)', en: 'Medium (21-50 Q)'),
+                            selected: _lengthFilter == 'medium',
+                            onTap: () => setState(() => _lengthFilter =
+                                _lengthFilter == 'medium' ? 'all' : 'medium'),
+                          ),
+                          const SizedBox(width: 7),
+                          _catChip(
+                            label: language.text(hi: 'बड़ा (>50 Q)', en: 'Full (>50 Q)'),
+                            selected: _lengthFilter == 'full',
+                            onTap: () => setState(() => _lengthFilter =
+                                _lengthFilter == 'full' ? 'all' : 'full'),
+                          ),
+                        ],
+                        if (_hasActiveFilters) ...[
+                          const SizedBox(width: 7),
+                          ActionChip(
+                            avatar: Icon(Icons.clear_all_rounded,
+                                size: 16, color: context.tk.error),
+                            label: Text(
+                              language.text(hi: 'साफ करें', en: 'Reset'),
+                              style: TextStyle(
+                                color: context.tk.error,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => setState(_resetListFilters),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 if (showingPyqFolders)
                   Wrap(
                     spacing: 12,
@@ -503,6 +786,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                             onTap: () => setState(() {
                               _selectedExamKey = entry.key;
                               _selectedExamLabel = folderName;
+                              _resetListFilters();
                             }),
                             child: Container(
                               height: 154,
@@ -582,13 +866,22 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(vertical: 35),
                     children: [
-                      Icon(widget.icon,
-                          size: 54, color: context.tk.textMuted),
+                      Icon(
+                        _hasActiveFilters ? Icons.filter_alt_off_rounded : widget.icon,
+                        size: 54,
+                        color: context.tk.textMuted,
+                      ),
                       const SizedBox(height: 14),
                       Text(
-                        language.text(
-                            hi: 'अभी कोई टेस्ट उपलब्ध नहीं है',
-                            en: 'No tests available yet'),
+                        _hasActiveFilters
+                            ? language.text(
+                                hi: 'चुने गए फ़िल्टर से कोई पेपर नहीं मिला',
+                                en: 'No papers match the selected filters',
+                              )
+                            : language.text(
+                                hi: 'अभी कोई टेस्ट उपलब्ध नहीं है',
+                                en: 'No tests available yet',
+                              ),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: context.tk.primary,
@@ -598,14 +891,34 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        language.text(
-                          hi: 'इस Category में नया टेस्ट प्रकाशित होते ही यहाँ दिखाई देगा।',
-                          en: 'Published tests in this category will appear here.',
-                        ),
+                        _hasActiveFilters
+                            ? language.text(
+                                hi: 'Search या फ़िल्टर बदलकर दोबारा प्रयास करें।',
+                                en: 'Try changing your search or clearing filters.',
+                              )
+                            : language.text(
+                                hi: 'इस Category में नया टेस्ट प्रकाशित होते ही यहाँ दिखाई देगा।',
+                                en: 'Published tests in this category will appear here.',
+                              ),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: context.tk.textSecondary, height: 1.5),
                       ),
+                      if (_hasActiveFilters) ...[
+                        const SizedBox(height: 12),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => setState(_resetListFilters),
+                            icon: const Icon(Icons.refresh_rounded, size: 17),
+                            label: Text(
+                              language.text(
+                                hi: 'सभी फ़िल्टर हटाएँ',
+                                en: 'Clear all filters',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   )
                 else
@@ -615,6 +928,28 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
           );
         },
       ),
+      ),
+    );
+  }
+
+  Widget _catChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: context.tk.primarySoft,
+      backgroundColor: context.tk.surface,
+      side: BorderSide(
+        color: selected ? context.tk.primary : context.tk.border,
+      ),
+      labelStyle: TextStyle(
+        color: selected ? context.tk.primary : context.tk.textSecondary,
+        fontSize: 12,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
     );
   }

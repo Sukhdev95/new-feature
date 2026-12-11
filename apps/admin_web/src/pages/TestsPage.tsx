@@ -70,6 +70,8 @@ export default function TestsPage() {
   const [loading, setLoading] = useState(true)
   const [selectedTestId, setSelectedTestId] = useState('')
   const [activeCategory, setActiveCategory] = useState<BankCategory | 'all'>('all')
+  const [publishFilter, setPublishFilter] = useState<'all' | 'published' | 'draft'>('all')
+  const [yearFilter, setYearFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [showCategoryPicker, setShowCategoryPicker] = useState(false)
@@ -105,17 +107,38 @@ export default function TestsPage() {
 
   useEffect(() => { void loadTests() }, [])
 
+  const availableYears = useMemo(() => {
+    const years = new Set<number>()
+    for (const test of tests) {
+      if (typeof test.original_exam_year === 'number' && test.original_exam_year > 0) {
+        years.add(test.original_exam_year)
+      }
+    }
+    return [...years].sort((a, b) => b - a)
+  }, [tests])
+
+  const hasLibraryFilters =
+    activeCategory !== 'all' ||
+    publishFilter !== 'all' ||
+    yearFilter !== 'all' ||
+    search.trim().length > 0
+
   const visibleTests = useMemo(() => {
     const term = search.trim().toLowerCase()
     return tests.filter(test => {
       const category = categoryForTest(test.test_type)
       const matchesCategory = activeCategory === 'all' || category === activeCategory
+      const matchesPublish =
+        publishFilter === 'all' ||
+        (publishFilter === 'published' ? test.is_published : !test.is_published)
+      const matchesYear =
+        yearFilter === 'all' || String(test.original_exam_year ?? '') === yearFilter
       const matchesSearch = !term || [
         test.title, test.title_hi, test.title_en, test.original_exam_name,
       ].some(value => (value ?? '').toLowerCase().includes(term))
-      return matchesCategory && matchesSearch
+      return matchesCategory && matchesPublish && matchesYear && matchesSearch
     })
-  }, [tests, activeCategory, search])
+  }, [tests, activeCategory, publishFilter, yearFilter, search])
 
   const selectedTest = tests.find(test => test.id === selectedTestId) ?? null
   const selectedTestCategory: BankCategory | undefined = selectedTest
@@ -368,6 +391,9 @@ export default function TestsPage() {
         .tk-studio-search{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--admin-input-border);border-radius:9px;color:var(--admin-muted);margin-bottom:12px}
         .tk-studio-search input{border:0;outline:0;background:transparent;color:var(--admin-text);width:100%;min-width:0}
         .tk-studio-categories{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}
+        .tk-studio-subfilters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 9px}
+        .tk-studio-select{border:1px solid var(--admin-input-border);border-radius:999px;padding:5px 10px;background:var(--admin-surface);color:var(--admin-text);font-size:11px;font-weight:700;cursor:pointer}
+        .tk-studio-clear{border:1px dashed var(--admin-border);border-radius:999px;padding:5px 9px;background:transparent;color:var(--tk-primary);font-size:11px;font-weight:700;cursor:pointer}
         .tk-studio-chip{border:1px solid var(--admin-border);border-radius:999px;padding:6px 9px;background:var(--admin-surface-soft);color:var(--admin-muted);font-size:11px;font-weight:700;cursor:pointer}
         .tk-studio-chip.active{background:var(--tk-primary-soft);border-color:var(--tk-primary);color:var(--tk-heading)}
         .tk-studio-list{display:flex;gap:8px;max-height:none;overflow-x:auto;overflow-y:hidden;padding:2px 1px 5px;scrollbar-width:thin}
@@ -443,9 +469,51 @@ export default function TestsPage() {
               </button>
             ))}
           </div>
+          <div className="tk-studio-subfilters" aria-label="Status and year filters">
+            <button type="button" className={`tk-studio-chip ${publishFilter === 'all' ? 'active' : ''}`} onClick={() => setPublishFilter('all')}>
+              All Status ({counts.total})
+            </button>
+            <button type="button" className={`tk-studio-chip ${publishFilter === 'published' ? 'active' : ''}`} onClick={() => setPublishFilter('published')}>
+              Published ({counts.published})
+            </button>
+            <button type="button" className={`tk-studio-chip ${publishFilter === 'draft' ? 'active' : ''}`} onClick={() => setPublishFilter('draft')}>
+              Drafts ({counts.drafts})
+            </button>
+            {availableYears.length > 0 && (
+              <select
+                className="tk-studio-select"
+                aria-label="Filter tests by exam year"
+                value={yearFilter}
+                onChange={event => setYearFilter(event.target.value)}
+              >
+                <option value="all">All Years</option>
+                {availableYears.map(year => (
+                  <option key={year} value={String(year)}>{year}</option>
+                ))}
+              </select>
+            )}
+            {hasLibraryFilters && (
+              <button
+                type="button"
+                className="tk-studio-clear"
+                onClick={() => {
+                  setActiveCategory('all')
+                  setPublishFilter('all')
+                  setYearFilter('all')
+                  setSearch('')
+                }}
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
           <div className="tk-studio-list">
             {loading ? <div className="tk-studio-alert">Loading tests...</div> : visibleTests.length === 0 ? (
-              <div className="tk-studio-alert">इस Category में Test नहीं है। ऊपर Create New Test दबाएँ।</div>
+              <div className="tk-studio-alert">
+                {hasLibraryFilters
+                  ? 'इस Filter में कोई Test नहीं मिला। ऊपर Clear Filters दबाएँ।'
+                  : 'इस Category में Test नहीं है। ऊपर Create New Test दबाएँ।'}
+              </div>
             ) : visibleTests.map(test => (
               <button key={test.id} type="button" className={`tk-studio-test ${selectedTestId === test.id ? 'active' : ''}`} onClick={() => { setSelectedTestId(test.id); setNotice(''); setError('') }}>
                 <div className="tk-studio-test-meta"><small>{categoryLabel(test.test_type)}</small><span className={`tk-studio-status ${test.is_published ? 'live' : ''}`}>{test.is_published ? 'PUBLISHED' : 'DRAFT'}</span></div>
