@@ -341,7 +341,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                       children: [
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
@@ -351,7 +351,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
-                            borderRadius: BorderRadius.circular(22),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           child: Row(
                             children: [
@@ -359,28 +359,28 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
+                                    const Text(
                                       'आपकी मेहनत का परिणाम',
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 19,
+                                        fontSize: 16,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
+                                    const SizedBox(height: 3),
+                                    const Text(
                                       'अपनी Test Performance देखें और सुधार करें',
                                       style: TextStyle(
                                         color: Colors.white70,
-                                        fontSize: 12,
+                                        fontSize: 11,
                                       ),
                                     ),
-                                    const SizedBox(height: 13),
+                                    const SizedBox(height: 7),
                                     Text(
                                       '${results.length} Submitted Attempts',
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 14,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -389,16 +389,16 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                               ),
                               const SizedBox(width: 10),
                               Container(
-                                width: 58,
-                                height: 58,
+                                width: 44,
+                                height: 44,
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(13),
                                 ),
-                                child: Icon(
+                                child: const Icon(
                                   Icons.analytics_rounded,
                                   color: Colors.white,
-                                  size: 30,
+                                  size: 24,
                                 ),
                               ),
                             ],

@@ -653,27 +653,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               // Compact Profile Header: कम ऊँचाई में Avatar और Student Details
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [tk.primary, tk.primary],
                   ),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
                       color: navy.withValues(alpha: 0.12),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
                 child: Row(
                   children: [
                     Container(
-                      height: 68,
-                      width: 68,
+                      height: 54,
+                      width: 54,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.16),
                         shape: BoxShape.circle,
@@ -685,10 +685,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Icon(
                         Icons.person_rounded,
                         color: tk.onPrimary,
-                        size: 40,
+                        size: 30,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,12 +699,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: tk.onPrimary,
-                              fontSize: 21,
+                              fontSize: 18,
                               fontWeight: FontWeight.w700,
                               decoration: TextDecoration.none,
                             ),
                           ),
-                          const SizedBox(height: 5),
+                          const SizedBox(height: 3),
                           Text(
                             email,
                             maxLines: 1,
@@ -715,15 +715,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               decoration: TextDecoration.none,
                             ),
                           ),
-                          const SizedBox(height: 9),
+                          const SizedBox(height: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 9,
-                              vertical: 5,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             child: Text(
                               language.text(
@@ -732,7 +732,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               style: TextStyle(
                                 color: tk.onPrimary,
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 decoration: TextDecoration.none,
                               ),

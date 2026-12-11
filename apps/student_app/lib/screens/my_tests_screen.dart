@@ -274,14 +274,14 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
             children: [
               // Navy Gradient Header: My Tests Screen का मुख्य परिचय
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [this.context.tk.primary, this.context.tk.primary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
@@ -289,43 +289,43 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'अपनी तैयारी को परखें',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 19,
+                              fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             '${tests.length} Published Tests उपलब्ध हैं',
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white70,
-                              fontSize: 13,
+                              fontSize: 12,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Container(
-                      width: 56,
-                      height: 56,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(17),
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      child: Icon(
+                      child: const Icon(
                         Icons.assignment_rounded,
                         color: Colors.white,
-                        size: 29,
+                        size: 24,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               // उपलब्ध और Filter किए गए Tests की संख्या
               Container(
                 padding: const EdgeInsets.symmetric(

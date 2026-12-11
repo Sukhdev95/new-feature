@@ -338,7 +338,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     children: [
                       // Unread और Total Notifications का Summary Header
                       Container(
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
@@ -348,13 +348,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
                               color: this.context.tk.primary
-                                  .withValues(alpha: 0.16),
-                              blurRadius: 16,
-                              offset: const Offset(0, 7),
+                                  .withValues(alpha: 0.14),
+                              blurRadius: 12,
+                              offset: const Offset(0, 5),
                             ),
                           ],
                         ),
@@ -363,37 +363,38 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           children: [
                             Row(
                               children: [
-                                Icon(
+                                const Icon(
                                   Icons.notifications_active_outlined,
                                   color: Colors.white,
-                                  size: 25,
+                                  size: 21,
                                 ),
-                                const SizedBox(width: 9),
+                                const SizedBox(width: 8),
                                 Text(
                                   language.text(
                                     hi: 'आपकी सूचनाएँ',
                                     en: 'Your Updates',
                                   ),
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 17,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 7),
+                            const SizedBox(height: 4),
                             Text(
                               language.text(
                                 hi: 'महत्वपूर्ण जानकारी और नवीनतम घोषणाएँ यहाँ देखें।',
                                 en: 'Stay updated with important information and announcements.',
                               ),
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.white70,
-                                height: 1.35,
+                                fontSize: 12,
+                                height: 1.3,
                               ),
                             ),
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 11),
                             Row(
                               children: [
                                 _summaryItem(

@@ -439,27 +439,27 @@ class _ResultScreenState extends State<ResultScreen> {
               children: [
                 // Test complete header
                 Container(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [navy, tk.primary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
-                        color: navy.withValues(alpha: 0.16),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
+                        color: navy.withValues(alpha: 0.14),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
                       ),
                     ],
                   ),
                   child: Column(
                     children: [
                       Container(
-                        height: 58,
-                        width: 58,
+                        height: 46,
+                        width: 46,
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.14),
                           shape: BoxShape.circle,
@@ -467,10 +467,10 @@ class _ResultScreenState extends State<ResultScreen> {
                         child: Icon(
                           Icons.emoji_events_rounded,
                           color: orange,
-                          size: 34,
+                          size: 26,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Text(
                         language.text(
                           hi: 'टेस्ट पूरा हुआ!',
@@ -478,11 +478,11 @@ class _ResultScreenState extends State<ResultScreen> {
                         ),
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 22,
+                          fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 3),
                       Text(
                         language.text(
                           hi: 'टेस्ट पूरा करने के लिए बधाई',
@@ -490,26 +490,26 @@ class _ResultScreenState extends State<ResultScreen> {
                         ),
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Text(
                         displayTitle,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       if (result['test_type'] != null &&
                           result['test_type'].toString().trim().isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                            horizontal: 11,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.14),

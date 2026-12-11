@@ -78,19 +78,19 @@ class TestInstructionsScreen extends StatelessWidget {
           // Test का मुख्य परिचय।
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [navy, blue],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: navy.withValues(alpha: 0.16),
-                  blurRadius: 16,
-                  offset: const Offset(0, 7),
+                  color: navy.withValues(alpha: 0.14),
+                  blurRadius: 12,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
@@ -100,19 +100,19 @@ class TestInstructionsScreen extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      height: 42,
-                      width: 42,
+                      height: 36,
+                      width: 36,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(13),
+                        borderRadius: BorderRadius.circular(11),
                       ),
                       child: const Icon(
                         Icons.assignment_rounded,
                         color: Colors.white,
-                        size: 23,
+                        size: 20,
                       ),
                     ),
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         examName,
@@ -120,41 +120,41 @@ class TestInstructionsScreen extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 13,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 17),
+                const SizedBox(height: 10),
                 Text(
                   testTitle,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 21,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    height: 1.3,
+                    height: 1.25,
                   ),
                 ),
                 if (testTitleEnglish.trim().isNotEmpty &&
                     testTitleEnglish != testTitle) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 3),
                   Text(
                     testTitleEnglish,
                     style: const TextStyle(
                       color: Colors.white70,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
                 if (testType.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
+                      horizontal: 10,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.15),

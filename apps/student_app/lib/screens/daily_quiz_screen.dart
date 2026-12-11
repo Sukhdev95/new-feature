@@ -290,10 +290,10 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 26),
               children: [
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(colors: [navy, this.context.tk.primary]),
-                    borderRadius: BorderRadius.circular(21),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     children: [
@@ -301,20 +301,20 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(language.text(hi: 'आज की तैयारी का छोटा लक्ष्य', en: 'Your Daily Preparation Goal'), style: TextStyle(color: Colors.white70, fontSize: 12)),
-                            const SizedBox(height: 8),
-                            Text(language.text(hi: 'हर दिन अभ्यास, सफलता के करीब', en: 'Practice Daily. Progress Every Day.'), style: TextStyle(color: Colors.white, fontSize: 19, height: 1.3, fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 8),
-                            Text(language.text(hi: '$completed Quiz पूरे • $available बाकी', en: '$completed completed • $available available'), style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            Text(language.text(hi: 'आज की तैयारी का छोटा लक्ष्य', en: 'Your Daily Preparation Goal'), style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                            const SizedBox(height: 4),
+                            Text(language.text(hi: 'हर दिन अभ्यास, सफलता के करीब', en: 'Practice Daily. Progress Every Day.'), style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.25, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 5),
+                            Text(language.text(hi: '$completed Quiz पूरे • $available बाकी', en: '$completed completed • $available available'), style: const TextStyle(color: Colors.white70, fontSize: 11)),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Icon(Icons.bolt_rounded, color: this.context.tk.accent, size: 48),
+                      const SizedBox(width: 10),
+                      Icon(Icons.bolt_rounded, color: this.context.tk.accent, size: 36),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
                 Text(language.text(hi: 'उपलब्ध Daily Quizzes', en: 'Available Daily Quizzes'), style: TextStyle(color: navy, fontSize: 17, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text(

@@ -305,6 +305,15 @@ class _RevisionScreenState extends State<RevisionScreen> {
     );
   }
 
+  void _toggleSummaryFilter(String filterKey) {
+    setState(() {
+      selectedFilter = selectedFilter == filterKey ? 'all' : filterKey;
+      selectedSubjectId = null;
+      selectedTopicId = null;
+      revisionFuture = loadRevision();
+    });
+  }
+
   Widget _summaryHeader(
     dynamic language, {
     required int wrongCount,
@@ -312,14 +321,14 @@ class _RevisionScreenState extends State<RevisionScreen> {
     required int masteredCount,
   }) {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [navy, context.tk.primary],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,41 +338,50 @@ class _RevisionScreenState extends State<RevisionScreen> {
               hi: 'अपनी गलतियों से सीखें',
               en: 'Learn from every mistake',
             ),
-            style: TextStyle(
+            style: const TextStyle(
               color: Colors.white,
-              fontSize: 18,
+              fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 3),
           Text(
             language.text(
-              hi: 'गलत और छोड़े गए प्रश्नों का अभ्यास करें और अपनी तैयारी मजबूत बनाएँ।',
-              en: 'Practice incorrect and skipped questions to strengthen your preparation.',
+              hi: 'फ़िल्टर करने के लिए नीचे किसी भी बॉक्स पर टैप करें (दोबारा टैप = सभी प्रश्न)।',
+              en: 'Tap any box below to filter questions (tap again for all).',
             ),
-            style: TextStyle(
+            style: const TextStyle(
               color: Colors.white70,
-              fontSize: 12,
-              height: 1.45,
+              fontSize: 11,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 11),
           Row(
             children: [
               _summaryMetric(
                 wrongCount.toString(),
                 language.text(hi: 'गलत', en: 'Wrong'),
                 context.tk.errorSoft,
+                isSelected: selectedFilter == 'wrong',
+                onTap: () => _toggleSummaryFilter('wrong'),
               ),
               _summaryMetric(
                 unansweredCount.toString(),
                 language.text(hi: 'छोड़े', en: 'Skipped'),
                 context.tk.goldSoft,
+                isSelected: selectedFilter == 'unanswered',
+                onTap: () => _toggleSummaryFilter('unanswered'),
               ),
               _summaryMetric(
                 masteredCount.toString(),
                 language.text(hi: 'सुधारे', en: 'Improved'),
                 context.tk.successSoft,
+                isLast: true,
+                isSelected: false,
+                onTap: selectedFilter == 'all'
+                    ? null
+                    : () => _toggleSummaryFilter(selectedFilter),
               ),
             ],
           ),
@@ -372,33 +390,61 @@ class _RevisionScreenState extends State<RevisionScreen> {
     );
   }
 
-  Widget _summaryMetric(String value, String label, Color tint) {
+  Widget _summaryMetric(
+    String value,
+    String label,
+    Color tint, {
+    bool isSelected = false,
+    bool isLast = false,
+    VoidCallback? onTap,
+  }) {
     return Expanded(
-      child: Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 7),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: tint,
-                fontWeight: FontWeight.w800,
-                fontSize: 20,
+      child: Padding(
+        padding: EdgeInsets.only(right: isLast ? 0 : 8),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(11),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: isSelected ? 0.25 : 0.12),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: isSelected
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.14),
+                  width: isSelected ? 1.6 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      color: tint,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight:
+                          isSelected ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white, fontSize: 11),
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import 'home_screen.dart';
 // Firebase Push Notification Service
 import '../services/fcm_service.dart';
 import '../services/language_service.dart';
+import '../widgets/testkosh_logo.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -357,64 +358,35 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 8),
 
-                    // TestKosh Logo
+                    // Official TestKosh Brand Logo
                     Center(
                       child: Container(
-                        height: 75,
-                        width: 75,
+                        width: 156,
+                        height: 156,
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          // Logo को premium gradient और soft shadow दें।
-                          gradient: LinearGradient(
-                            colors: [navy, tk.primary],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(22),
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: tk.border, width: 1),
                           boxShadow: [
                             BoxShadow(
-                              color: navy.withValues(alpha: 0.20),
+                              color: navy.withValues(alpha: 0.12),
                               blurRadius: 18,
-                              offset: const Offset(0, 8),
+                              offset: const Offset(0, 6),
                             ),
                           ],
                         ),
-                        child: const Icon(
-                          Icons.menu_book_rounded,
-                          color: Colors.white,
-                          size: 42,
+                        child: const TestKoshLogo(
+                          size: 134,
+                          showText: true,
+                          light: false,
                         ),
                       ),
                     ),
 
-                    const SizedBox(height: 15),
-
-                    Text(
-                      'TestKosh',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                        color: navy,
-                      ),
-                    ),
-
-                    const SizedBox(height: 5),
-
-                    Text(
-                      language.text(
-                        hi: 'स्मार्ट तैयारी। बेहतर सफलता।',
-                        en: 'Prepare Smart. Achieve More.',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: tk.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-
-                    const SizedBox(height: 30),
+                    const SizedBox(height: 18),
 
                     Text(
                       _isLogin

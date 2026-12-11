@@ -577,17 +577,17 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
               children: [
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [context.tk.primary, context.tk.primary],
                     ),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     children: [
-                      Icon(widget.icon, color: Colors.white, size: 34),
-                      const SizedBox(width: 13),
+                      Icon(widget.icon, color: Colors.white, size: 28),
+                      const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -598,22 +598,22 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                                   en: widget.titleEnglish),
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 18,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 3),
                             Text(
                               language.text(
                                   hi: widget.descriptionHindi,
                                   en: widget.descriptionEnglish),
                               style: const TextStyle(
                                 color: Colors.white70,
-                                fontSize: 12,
-                                height: 1.4,
+                                fontSize: 11,
+                                height: 1.35,
                               ),
                             ),
-                            const SizedBox(height: 9),
+                            const SizedBox(height: 6),
                             Text(
                               language.text(
                                   hi: showingPyqFolders
@@ -634,7 +634,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 13),
                 if (!showingPyqFolders && baseDisplayTests.isNotEmpty) ...[
                   TextField(
                     controller: _searchController,

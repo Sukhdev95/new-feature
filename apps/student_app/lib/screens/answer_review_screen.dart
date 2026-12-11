@@ -831,14 +831,14 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(18),
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [context.tk.header, context.tk.header],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
-                            borderRadius: BorderRadius.circular(19),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -847,26 +847,26 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
                                 isHindi ? 'आपका टेस्ट रिव्यू' : 'Your Test Review',
                                 style: TextStyle(
                                   color: context.tk.onHeader,
-                                  fontSize: 18,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 3),
                               Text(
                                 widget.testTitle,
                                 style: TextStyle(
-                                  color: context.tk.onHeader.withValues(alpha: 0.7),
-                                  fontSize: 13,
+                                  color: context.tk.onHeader.withValues(alpha: 0.75),
+                                  fontSize: 12,
                                 ),
                               ),
-                              const SizedBox(height: 15),
+                              const SizedBox(height: 8),
                               Text(
                                 isHindi
                                     ? 'कुल ${questions.length} प्रश्नों का विश्लेषण'
                                     : 'Analysis of ${questions.length} questions',
                                 style: TextStyle(
                                   color: context.tk.onHeader,
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

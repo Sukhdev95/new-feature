@@ -125,60 +125,57 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
             children: [
               // Screen Header
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [this.context.tk.primary, this.context.tk.primary],
                   ),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Icon(
-                      Icons.menu_book_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'अपने विषय चुनें',
-                      style: TextStyle(
+                    Container(
+                      height: 42,
+                      width: 42,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.menu_book_rounded,
                         color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
+                        size: 22,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'Choose a subject and continue your preparation.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.88),
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.library_books_outlined,
-                          color: Colors.white,
-                          size: 17,
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          '${subjects.length} Subjects Available',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'अपने विषय चुनें',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            '${subjects.length} Subjects Available',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 13),
 
               // Search Field
               TextField(
@@ -678,14 +675,14 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
             children: [
               // Subject का compact header और उपलब्ध Topics की संख्या।
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [navy, this.context.tk.primary],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,54 +690,47 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
                     Row(
                       children: [
                         Container(
-                          height: 44,
-                          width: 44,
+                          height: 38,
+                          width: 38,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(11),
                           ),
-                          child: Icon(
+                          child: const Icon(
                             Icons.menu_book_rounded,
                             color: Colors.white,
-                            size: 25,
+                            size: 21,
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             widget.subjectName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 19,
+                              fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'अपनी तैयारी के लिए Topic चुनें',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Icon(
                           Icons.topic_outlined,
                           color: orange,
-                          size: 18,
+                          size: 16,
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 6),
                         Text(
                           '${topics.length} Topics Available',
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Colors.white,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1475,49 +1465,39 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
               children: [
                 // Subject और Topic का context header।
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [navy, this.context.tk.primary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(children: [
-                        Icon(Icons.menu_book_rounded,
-                            color: Colors.white70, size: 17),
-                        SizedBox(width: 7),
-                        Text('YOUR PRACTICE AREA',
-                          style: TextStyle(color: Colors.white70,
-                            fontSize: 10, fontWeight: FontWeight.w700,
-                            letterSpacing: 1)),
-                      ]),
-                      const SizedBox(height: 10),
                       Text(widget.topicName, maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white,
-                          fontSize: 20, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 5),
+                        style: const TextStyle(color: Colors.white,
+                          fontSize: 17, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 3),
                       Text(widget.subjectName,
-                          style: TextStyle(
-                              color: Colors.white70, fontSize: 13)),
-                      const SizedBox(height: 15),
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 9),
                       Row(children: [
                         Icon(Icons.library_books_outlined,
-                            color: this.context.tk.accent, size: 18),
-                        const SizedBox(width: 7),
+                            color: this.context.tk.accent, size: 16),
+                        const SizedBox(width: 6),
                         Text('${tests.length} Published Tests Available',
-                          style: TextStyle(color: Colors.white,
+                          style: const TextStyle(color: Colors.white,
                             fontSize: 12, fontWeight: FontWeight.w600)),
                       ]),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _searchController,
                   onChanged: (value) => setState(() => _searchQuery = value),
@@ -1666,35 +1646,37 @@ class _ExamHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(
           colors: [context.tk.primary, context.tk.primary],
         ),
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.white, size: 42),
-          const SizedBox(width: 16),
+          Icon(icon, color: Colors.white, size: 32),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   examName,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 19,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 if (description.isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 3),
                   Text(
                     description,
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],
               ],

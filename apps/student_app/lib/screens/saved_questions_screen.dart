@@ -355,41 +355,41 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
 
   Widget _summaryCard(_SavedLang language, int count) {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [navy, context.tk.primary],
           begin: Alignment.topLeft, end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(children: [
         Container(
-          height: 48, width: 48,
+          height: 40, width: 40,
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(Icons.bookmark_rounded, color: Colors.white, size: 26),
+          child: const Icon(Icons.bookmark_rounded, color: Colors.white, size: 22),
         ),
-        const SizedBox(width: 13),
+        const SizedBox(width: 11),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(language.text(hi: 'आपकी Saved Collection', en: 'Your Saved Collection'),
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 4),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            const SizedBox(height: 3),
             Text(language.text(
               hi: 'महत्वपूर्ण प्रश्नों को एक जगह दोहराएँ।',
               en: 'Keep important questions together for revision.',
-            ), style: TextStyle(color: Colors.white70, fontSize: 11)),
+            ), style: const TextStyle(color: Colors.white70, fontSize: 11)),
           ],
         )),
         const SizedBox(width: 8),
         Column(children: [
-          Text('$count', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 25)),
+          Text('$count', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 21)),
           Text(language.text(hi: 'प्रश्न', en: 'Saved'),
-            style: TextStyle(color: Colors.white70, fontSize: 10)),
+            style: const TextStyle(color: Colors.white70, fontSize: 10)),
         ]),
       ]),
     );

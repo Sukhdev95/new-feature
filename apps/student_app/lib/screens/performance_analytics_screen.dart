@@ -1262,19 +1262,19 @@ class _PerformanceAnalyticsScreenState
                     children: [
                       // Premium summary header
                       Container(
-                        padding: const EdgeInsets.all(20),
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [this.context.tk.primary, this.context.tk.primary],
                           ),
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
-                              color: navy.withValues(alpha: 0.15),
-                              blurRadius: 16,
-                              offset: const Offset(0, 7),
+                              color: navy.withValues(alpha: 0.14),
+                              blurRadius: 12,
+                              offset: const Offset(0, 5),
                             ),
                           ],
                         ),
@@ -1286,36 +1286,36 @@ class _PerformanceAnalyticsScreenState
                                 children: [
                                   Text(
                                     language.text(hi: 'आपकी तैयारी, आपका प्रदर्शन', en: 'Your Preparation, Your Progress'),
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 18,
+                                      fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(height: 7),
+                                  const SizedBox(height: 4),
                                   Text(
                                     analyticsData.isEmpty
                                         ? language.text(hi: 'अभ्यास शुरू करें और अपनी प्रगति देखें', en: 'Start practicing to see your progress')
                                         : language.text(hi: 'अपने सही उत्तर और सुधार के अवसर देखें', en: 'Review your answers and areas to improve'),
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: Colors.white70,
-                                      fontSize: 12,
-                                      height: 1.4,
+                                      fontSize: 11,
+                                      height: 1.35,
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 9),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 11, vertical: 7),
+                                        horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
                                       color: Colors.white.withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(30),
+                                      borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
                                       analyticsData.isEmpty
                                           ? language.text(hi: 'लर्निंग डैशबोर्ड', en: 'Learning Dashboard')
                                           : '$totalQuestions Questions Analysed',
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
@@ -1325,10 +1325,10 @@ class _PerformanceAnalyticsScreenState
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             SizedBox(
-                              width: 76,
-                              height: 76,
+                              width: 64,
+                              height: 64,
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
