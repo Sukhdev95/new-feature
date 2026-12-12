@@ -32,10 +32,14 @@ DECLARE
     v_started_at TIMESTAMPTZ;
     v_elapsed_seconds INTEGER;
 BEGIN
+
     v_user_id := auth.uid();
 
     IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'Please login first.';
+    END IF;
+    IF public.is_student_blocked(v_user_id) THEN
+        RAISE EXCEPTION 'Your account has been suspended.';
     END IF;
 
     IF p_attempt_id IS NULL OR p_test_id IS NULL THEN

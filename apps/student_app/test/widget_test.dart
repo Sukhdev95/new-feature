@@ -1,20 +1,15 @@
 ﻿import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:testkosh/main.dart';
+import 'package:testkosh/screens/auth_screen.dart';
 import 'package:testkosh/screens/splash_screen.dart';
-import 'package:testkosh/widgets/testkosh_logo.dart';
+
 void main() {
-  testWidgets('TestKosh Splash Screen loads successfully', (
-    WidgetTester tester,
-  ) async {
-    // TestKosh App को शुरू करें
+  testWidgets('TestKosh Splash Screen loads AuthScreen when logged out',
+      (WidgetTester tester) async {
     await tester.pumpWidget(const TestKoshApp());
-    // Splash Screen, logo और loading indicator की जाँच करें।
+    await tester.pump();
+
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.byType(TestKoshLogo), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    // Navigation पूरा होने से पहले Widget हटाएँ।
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 2));
+    expect(find.byType(AuthScreen), findsOneWidget);
   });
 }

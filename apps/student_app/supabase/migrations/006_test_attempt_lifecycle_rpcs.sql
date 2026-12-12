@@ -53,6 +53,10 @@ BEGIN
     IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'Please login first.';
     END IF;
+        
+    IF public.is_student_blocked(v_user_id) THEN
+        RAISE EXCEPTION 'Your account has been suspended.';
+    END IF;
 
     IF p_test_id IS NULL OR p_idempotency_key IS NULL THEN
         RAISE EXCEPTION 'Test ID and idempotency key are required.';

@@ -1,6 +1,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -209,7 +210,7 @@ class FcmService {
         {
           'user_id': user.id,
           'fcm_token': token,
-          'platform': Platform.isAndroid ? 'android' : 'ios',
+          'platform': kIsWeb ? 'web' : (Platform.isAndroid ? 'android' : 'ios'),
           'last_seen_at': DateTime.now().toUtc().toIso8601String(),
         },
         onConflict: 'fcm_token',

@@ -288,10 +288,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     final supabase = Supabase.instance.client;
 
     // Test के Question IDs नई Mapping Table से प्राप्त करें
+        // Test के Question IDs और Test-specific sort_order नई Mapping Table से प्राप्त करें
     final mappingResponse = await supabase
         .from('test_questions')
-        .select('question_id, marks, negative_marks')
-        .eq('test_id', widget.testId);
+        .select('question_id, marks, negative_marks, sort_order')
+        .eq('test_id', widget.testId)
+        .order('sort_order', ascending: true);
 
     if (mappingResponse.isEmpty) {
       return [];
@@ -301,41 +303,36 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         .map((mapping) => mapping['question_id'] as String)
         .toList();
 
-    // Mapping में मिले IDs के Questions और bilingual content लाएँ
+    // Mapping में मिले IDs के Questions, Image URL और bilingual content लाएँ
     final questionResponse = await supabase
         .from('questions')
         .select(
           'id, question_text, question_text_hi, question_text_en, '
-          'question_origin, original_exam_name, original_exam_year, '
-          'marks, negative_marks, sort_order',
+          'question_image_url, question_origin, original_exam_name, '
+          'original_exam_year, marks, negative_marks, sort_order',
         )
         .inFilter('id', questionIds)
-        .eq('is_active', true)
-        .order('sort_order', ascending: true);
+        .eq('is_active', true);
 
-    final questions = questionResponse
-        .map<Map<String, dynamic>>(
-          (question) => Map<String, dynamic>.from(question),
-        )
-        .toList();
+    final questionsById = {
+      for (final q in questionResponse)
+        q['id'] as String: Map<String, dynamic>.from(q),
+    };
+
+    // test_questions के sort_order के क्रम में ही Questions सजाएँ
+    final List<Map<String, dynamic>> questions = [];
+    for (final mapping in mappingResponse) {
+      final qId = mapping['question_id'] as String;
+      final question = questionsById[qId];
+      if (question == null) continue;
+      question['marks'] = mapping['marks'] ?? question['marks'];
+      question['negative_marks'] =
+          mapping['negative_marks'] ?? question['negative_marks'];
+      questions.add(question);
+    }
 
     if (questions.isEmpty) {
       return [];
-    }
-
-    // Test-specific marks को Mapping Table से लागू करें
-    final mappingByQuestionId = {
-      for (final mapping in mappingResponse)
-        mapping['question_id'] as String: mapping,
-    };
-
-    for (final question in questions) {
-      final mapping = mappingByQuestionId[question['id']];
-      if (mapping != null) {
-        question['marks'] = mapping['marks'] ?? question['marks'];
-        question['negative_marks'] =
-            mapping['negative_marks'] ?? question['negative_marks'];
-      }
     }
 
     final loadedQuestionIds = questions
@@ -467,6 +464,26 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _flushPendingAttemptSaves();
+    } else if (state == AppLifecycleState.resumed &&
+        isAttemptReady &&
+        !isSubmitting &&
+        _attemptStartedAt != null) {
+      // बैकग्राउंड में बीता हुआ वास्तविक समय घटाकर Timer को तुरंत Sync करें
+      final elapsed = DateTime.now().difference(_attemptStartedAt!).inSeconds;
+      final totalDuration = widget.durationMinutes * 60;
+      final updatedRemaining = (totalDuration - elapsed).clamp(0, totalDuration);
+
+      if (mounted) {
+        setState(() => remainingSeconds = updatedRemaining);
+      }
+
+      if (updatedRemaining == 0 && !timeUpDialogShown) {
+        testTimer?.cancel();
+        timeUpDialogShown = true;
+        if (mounted && !isSubmitting) {
+          submitTest([]);
+        }
+      }
     }
   }
 
@@ -961,6 +978,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       // केवल Main Submission Fail होने पर Retry की अनुमति दें।
       // Saved Idempotency Key को Clear नहीं करेंगे।
       if (mounted) {
+        if (!_testStopwatch.isRunning) {
+          _testStopwatch.start();
+        }
         setState(() {
           isSubmitting = false;
         });
@@ -1676,6 +1696,18 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+
+                        if ((question['question_image_url']?.toString().trim() ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              question['question_image_url'].toString().trim(),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        ],
 
                 // Questions का Status Summary दिखाएँ
                 buildQuestionSummary(questions),

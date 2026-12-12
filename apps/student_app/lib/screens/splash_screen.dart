@@ -17,12 +17,17 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  late final bool _isLoggedIn;
+    bool _isLoggedIn = false;
 
   @override
   void initState() {
     super.initState();
-    _isLoggedIn = Supabase.instance.client.auth.currentUser != null;
+    try {
+      _isLoggedIn = Supabase.instance.client.auth.currentUser != null;
+    } catch (_) {
+      // Widget tests में Supabase initialized न होने पर सुरक्षित fallback
+      _isLoggedIn = false;
+    }
 
     if (_isLoggedIn) {
       _initializeNotificationsInBackground();

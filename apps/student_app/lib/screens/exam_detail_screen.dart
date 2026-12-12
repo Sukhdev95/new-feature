@@ -952,148 +952,82 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
   // चुने हुए Subject और Topic के सभी Published Tests खोजें।
   // Test को Exam ID से सीमित नहीं करते; उसका संबंध प्रश्नों के Subject/Topic से तय होगा।
   // नई PYQ Metadata columns न होने पर पुराने schema से fallback करें।
-  Future<List<Map<String, dynamic>>> loadTopicTests() async {
-    List<Map<String, dynamic>> questions;
+    Future<List<Map<String, dynamic>>> loadTopicTests() async {
+    // 1. सीधे tests टेबल से इस Subject और Topic के Published Tests लाएँ
+    final directResponse = await supabase
+        .from('tests')
+        .select(
+          'id, title, title_hi, title_en, description, duration_minutes, '
+          'total_questions, total_marks, negative_marking, '
+          'negative_marks, price, test_type, original_exam_name, original_exam_year',
+        )
+        .inFilter('subject_id', widget.allSubjectIds)
+        .inFilter('topic_id', widget.allTopicIds)
+        .eq('is_published', true)
+        .order('created_at', ascending: false);
 
+    final Map<String, Map<String, dynamic>> testsById = {};
+    for (final row in directResponse as List<dynamic>) {
+      final test = Map<String, dynamic>.from(row as Map);
+      testsById[test['id'].toString()] = test;
+    }
+
+    // 2. test_questions मैपिंग से भी ऐसे Published Tests जोड़ें जिनके प्रश्न इसी Topic के हों
     try {
-      final response = await supabase
+      final topicQuestions = await supabase
           .from('questions')
-          .select(
-            'test_id, subject_id, topic_id, question_origin, '
-            'original_exam_name, original_exam_year',
-          )
+          .select('id, question_origin, original_exam_name, original_exam_year')
           .inFilter('subject_id', widget.allSubjectIds)
           .inFilter('topic_id', widget.allTopicIds)
           .eq('is_active', true);
-      questions = List<Map<String, dynamic>>.from(response);
-    } catch (error) {
-      final message = error.toString().toLowerCase();
-      if (!message.contains('question_origin') &&
-          !message.contains('original_exam') &&
-          !message.contains('schema cache') &&
-          !message.contains('column')) {
-        rethrow;
+
+      final topicQuestionList = List<Map<String, dynamic>>.from(topicQuestions);
+      final qIds = topicQuestionList.map((q) => q['id'].toString()).toList();
+
+      if (qIds.isNotEmpty) {
+        final mappings = await supabase
+            .from('test_questions')
+            .select('test_id, question_id')
+            .inFilter('question_id', qIds);
+
+        final mappedTestIds = (mappings as List<dynamic>)
+            .map((m) => m['test_id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty && !testsById.containsKey(id))
+            .toSet()
+            .toList();
+
+        if (mappedTestIds.isNotEmpty) {
+          final extraTests = await supabase
+              .from('tests')
+              .select(
+                'id, title, title_hi, title_en, description, duration_minutes, '
+                'total_questions, total_marks, negative_marking, '
+                'negative_marks, price, test_type, original_exam_name, original_exam_year',
+              )
+              .inFilter('id', mappedTestIds)
+              .eq('is_published', true)
+              .order('created_at', ascending: false);
+
+          for (final row in extraTests as List<dynamic>) {
+            final test = Map<String, dynamic>.from(row as Map);
+            testsById[test['id'].toString()] = test;
+          }
+        }
       }
-
-      final response = await supabase
-          .from('questions')
-          .select('test_id, subject_id, topic_id')
-          .inFilter('subject_id', widget.allSubjectIds)
-          .inFilter('topic_id', widget.allTopicIds)
-          .eq('is_active', true);
-      questions = List<Map<String, dynamic>>.from(response);
+    } catch (_) {
+      // Mapping fallback optional है; सीधे subject/topic tests फिर भी दिखेंगे।
     }
 
-    if (questions.isEmpty) return [];
-
-    final testIds = questions
-        .map((question) => question['test_id']?.toString() ?? '')
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .toList();
-    if (testIds.isEmpty) return [];
-
-    List<Map<String, dynamic>> allTests;
-    try {
-      final response = await supabase
-          .from('tests')
-          .select(
-            'id, title, description, duration_minutes, '
-            'total_questions, total_marks, negative_marking, '
-            'negative_marks, price, test_type',
-          )
-          .inFilter('id', testIds)
-          .eq('is_published', true)
-          .order('created_at');
-      allTests = List<Map<String, dynamic>>.from(response);
-    } catch (error) {
-      final message = error.toString().toLowerCase();
-      if (!message.contains('test_type') &&
-          !message.contains('schema cache') &&
-          !message.contains('column')) {
-        rethrow;
+    final List<Map<String, dynamic>> matchingTests = testsById.values.map((test) {
+      final examName = test['original_exam_name']?.toString().trim() ?? '';
+      final examYear = test['original_exam_year']?.toString() ?? '';
+      final labels = <String>[];
+      if (examName.isNotEmpty) {
+        labels.add(examYear.isEmpty ? examName : '$examName $examYear');
       }
-
-      final response = await supabase
-          .from('tests')
-          .select(
-            'id, title, description, duration_minutes, '
-            'total_questions, total_marks, negative_marking, '
-            'negative_marks, price',
-          )
-          .inFilter('id', testIds)
-          .eq('is_published', true)
-          .order('created_at');
-      allTests = List<Map<String, dynamic>>.from(response);
-    }
-
-    // पहले मिले Test IDs के सभी Active Questions दोबारा लें।
-    // इससे किसी दूसरे Topic के प्रश्न वाले Test को गलत Topic में नहीं दिखाया जाएगा।
-    List<Map<String, dynamic>> allTestQuestions;
-    try {
-      final response = await supabase
-          .from('questions')
-          .select(
-            'test_id, subject_id, topic_id, question_origin, '
-            'original_exam_name, original_exam_year',
-          )
-          .inFilter('test_id', testIds)
-          .eq('is_active', true);
-      allTestQuestions = List<Map<String, dynamic>>.from(response);
-    } catch (error) {
-      final message = error.toString().toLowerCase();
-      if (!message.contains('question_origin') &&
-          !message.contains('original_exam') &&
-          !message.contains('schema cache') &&
-          !message.contains('column')) {
-        rethrow;
-      }
-      final response = await supabase
-          .from('questions')
-          .select('test_id, subject_id, topic_id')
-          .inFilter('test_id', testIds)
-          .eq('is_active', true);
-      allTestQuestions = List<Map<String, dynamic>>.from(response);
-    }
-
-    final Map<String, List<Map<String, dynamic>>> grouped = {};
-    for (final question in allTestQuestions) {
-      final id = question['test_id']?.toString() ?? '';
-      if (id.isEmpty) continue;
-      grouped.putIfAbsent(id, () => []);
-      grouped[id]!.add(question);
-    }
-
-    final List<Map<String, dynamic>> matchingTests = [];
-    for (final test in allTests) {
-      final testQuestions = grouped[test['id'].toString()] ?? [];
-      if (testQuestions.isEmpty) continue;
-
-      // Test तभी दिखेगा जब उसके सभी Active Questions इसी Subject और Topic समूह में हों।
-      final allQuestionsMatch = testQuestions.every((question) =>
-          widget.allSubjectIds.contains(question['subject_id']?.toString()) &&
-          widget.allTopicIds.contains(question['topic_id']?.toString()));
-
-      if (!allQuestionsMatch) continue;
-
-      // PYQ और Mixed Tests में मूल परीक्षा का नाम/वर्ष दिखाएँ।
-      final pyqLabels = testQuestions
-          .where((question) => question['question_origin'] == 'pyq')
-          .map((question) {
-            final examName =
-                question['original_exam_name']?.toString().trim() ?? '';
-            final examYear = question['original_exam_year']?.toString() ?? '';
-            if (examName.isEmpty) return '';
-            return examYear.isEmpty ? examName : '$examName $examYear';
-          })
-          .where((label) => label.isNotEmpty)
-          .toSet()
-          .toList()
-        ..sort();
-
-      test['original_exam_labels'] = pyqLabels;
-      matchingTests.add(test);
-    }
+      test['original_exam_labels'] = labels;
+      return test;
+    }).toList();
 
     // Logged-in user ke submitted attempts load karein taaki Attempted badge dikhe.
     final user = supabase.auth.currentUser;

@@ -19,9 +19,9 @@ class LanguageSelector extends StatelessWidget {
         );
       },
       style: OutlinedButton.styleFrom(
-        foregroundColor: TestKoshPalette.primary,
-        side: const BorderSide(color: TestKoshPalette.border),
-        backgroundColor: TestKoshPalette.background,
+        foregroundColor: context.tk.primary,
+        side: BorderSide(color: context.tk.border),
+        backgroundColor: context.tk.surfaceSoft,
         padding: const EdgeInsets.symmetric(
           horizontal: 18,
           vertical: 10,

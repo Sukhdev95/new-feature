@@ -1419,8 +1419,7 @@ class _PerformanceAnalyticsScreenState
                         ),
                         sectionHeading(language.text(hi: 'प्रदर्शन में बदलाव', en: 'Performance Trend & Improvement')),
                         performanceTrendCard(),
-                        sectionHeading(language.text(hi: 'टेस्ट इतिहास', en: 'Test History')),
-                        testHistoryCard(),
+
                       ] else ...[
                         const SizedBox(height: 20),
                         sectionHeading(language.text(hi: 'कुल प्रदर्शन', en: 'Overall Performance')),

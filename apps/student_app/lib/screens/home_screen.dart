@@ -111,9 +111,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (testIds.isNotEmpty) {
       // Test/Exam का नाम अतिरिक्त जानकारी है; इसके न मिलने पर Dashboard फिर भी खुले।
       try {
-        final testRows = await supabase
+                final testRows = await supabase
             .from('tests')
-            .select('id, title, title_hi, title_en, exam_id')
+            .select('id, title, title_hi, title_en, original_exam_name')
             .inFilter('id', testIds);
 
         final testList = (testRows as List<dynamic>)
@@ -122,28 +122,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
         for (final test in testList) {
           testMap[test['id'] as String] = test;
-        }
-
-        final examIds = testList
-            .map((item) => item['exam_id'] as String?)
-            .whereType<String>()
-            .toSet()
-            .toList();
-
-        if (examIds.isNotEmpty) {
-          try {
-            final examRows = await supabase
-                .from('exams')
-                .select('id, name')
-                .inFilter('id', examIds);
-
-            for (final item in examRows as List<dynamic>) {
-              final exam = Map<String, dynamic>.from(item as Map);
-              examNames[exam['id'] as String] = exam['name'] as String? ?? '';
-            }
-          } catch (_) {
-            // Exam-wise breakdown optional है; बाकी Dashboard उपलब्ध रहेगा।
-          }
         }
       } catch (_) {
         // Test metadata optional है; Attempts से Performance फिर भी दिखेगी।

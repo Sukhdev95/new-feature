@@ -286,7 +286,7 @@ class _AuthScreenState extends State<AuthScreen> {
     }
 
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(email);
+      await Supabase.instance.client.auth.resetPasswordForEmail(email, redirectTo: 'testkosh://login-callback/');
 
       if (mounted) {
         _showMessage(
@@ -681,8 +681,9 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 20),
 
                     // Switch Login / Registration
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           _isLogin
