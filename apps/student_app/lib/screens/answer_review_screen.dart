@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/bookmark_service.dart';
+import '../widgets/report_question_sheet.dart';
 import 'testkosh_theme.dart';
 
 // TestKosh Answer Review Screen
@@ -436,6 +437,13 @@ class _AnswerReviewScreenState extends State<AnswerReviewScreen> {
               ),
               if (questionId.isNotEmpty) ...[
                 const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: isHindi ? 'प्रश्न की रिपोर्ट करें' : 'Report Question',
+                  onPressed: () => showReportQuestionSheet(context, questionId: questionId),
+                  icon: Icon(Icons.flag_outlined, color: context.tk.error, size: 20),
+                ),
+                const SizedBox(width: 2),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: isBookmarked

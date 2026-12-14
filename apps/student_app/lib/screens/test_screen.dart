@@ -9,6 +9,7 @@ import '../utils/test_attempt_timing.dart';
 
 import 'result_screen.dart';
 import '../services/bookmark_service.dart';
+import '../widgets/report_question_sheet.dart';
 // चुनी हुई Hindi या English भाषा प्राप्त करने की Service
 
 
@@ -18,6 +19,10 @@ class TestScreen extends StatefulWidget {
   final String testTitle;
   final int durationMinutes;
   final int totalMarks;
+  final String? resumeAttemptId;
+  final Map<String, String>? initialAnswers;
+  final Set<String>? initialReviewIds;
+  final int? initialRemainingSeconds;
 
   const TestScreen({
     super.key,
@@ -25,6 +30,10 @@ class TestScreen extends StatefulWidget {
     required this.testTitle,
     required this.durationMinutes,
     required this.totalMarks,
+    this.resumeAttemptId,
+    this.initialAnswers,
+    this.initialReviewIds,
+    this.initialRemainingSeconds,
   });
 
   @override
@@ -105,7 +114,21 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     remainingSeconds = widget.durationMinutes * 60;
 
     // नया Attempt शुरू करें
-    initializeTestAttempt();
+    if (widget.resumeAttemptId != null && widget.resumeAttemptId!.isNotEmpty) {
+      currentAttemptId = widget.resumeAttemptId;
+      currentIdempotencyKey = widget.resumeAttemptId;
+      if (widget.initialAnswers != null) selectedAnswers.addAll(widget.initialAnswers!);
+      if (widget.initialReviewIds != null) markedForReview.addAll(widget.initialReviewIds!);
+      if (widget.initialRemainingSeconds != null && widget.initialRemainingSeconds! > 0) {
+        remainingSeconds = widget.initialRemainingSeconds!;
+      }
+      isAttemptReady = true;
+      _attemptStartedAt = DateTime.now();
+      _testStopwatch..reset()..start();
+      startTimer();
+    } else {
+      initializeTestAttempt();
+    }
     _loadFontScale();
 
     // स्क्रीन खुलते ही Translate आइकन के ठीक नीचे Info Bubble दिखाएँ।
@@ -1817,6 +1840,16 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               ),
                             ),
 
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                minimumSize: const Size(0, 32),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: () => showReportQuestionSheet(context, questionId: questionId),
+                              icon: Icon(Icons.flag_outlined, color: this.context.tk.error, size: 17),
+                              label: const Text('Report', style: TextStyle(fontSize: 11)),
+                            ),
                             // Reset Button
                             if (selectedOptionId != null)
                               TextButton.icon(

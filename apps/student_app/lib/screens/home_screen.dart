@@ -632,7 +632,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // PYQ, MCQ Practice, Current Affairs और Daily Quiz के चार Quick Access Cards।
+  // PYQ, MCQ Practice, Current Affairs और Daily Quiz के Quick Access Cards।
   Widget _quickStartCard(dynamic language) {
     return Container(
       width: double.infinity,
