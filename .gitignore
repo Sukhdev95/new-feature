@@ -11,3 +11,5 @@ local.properties
 supabase/.temp/
 backups/
 *.zip
+
+Get-ChildItem

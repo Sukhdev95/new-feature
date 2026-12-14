@@ -13,7 +13,7 @@ This branch contains a consolidated repair pass based on `clean-structure`.
 
 ## Supabase migration order
 
-The files are under `apps/student_app/supabase/migrations`.
+The files are under `supabase/migrations`.
 
 For a database that already has migrations 001–004 applied, apply only:
 

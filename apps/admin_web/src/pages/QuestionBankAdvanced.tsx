@@ -1672,7 +1672,7 @@ export default function QuestionBankAdvanced({
               Hindi तथा English दोनों भाषाओं में भरें। हर Row में question_origin को pyq या practice लिखें।
             </p>
             <p className="q-quality-disclaimer">
-              PYQ के लिए original_exam_name और original_exam_year वैकल्पिक हैं; उपलब्ध हों तो भरें। Practice के लिए ये Columns खाली रखें। Import से पहले apps/student_app/supabase/migrations/003_pyq_test_classification.sql Migration Supabase SQL Editor में लागू करें, क्योंकि यही Question Classification Columns बनाती है।
+              PYQ के लिए original_exam_name और original_exam_year वैकल्पिक हैं; उपलब्ध हों तो भरें। Practice के लिए ये Columns खाली रखें। Import से पहले supabase/migrations/003_pyq_test_classification.sql Migration Supabase SQL Editor में लागू करें, क्योंकि यही Question Classification Columns बनाती है।
             </p>
             <button
               type="button"

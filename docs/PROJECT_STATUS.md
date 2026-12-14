@@ -28,7 +28,7 @@
 ## Repository structure
 - apps/student_app: Flutter student application.
 - apps/admin_web: React/Vite admin application.
-- apps/student_app/supabase/migrations: versioned SQL migrations.
+- supabase/migrations: versioned SQL migrations.
 - supabase/functions: Edge Functions.
 - docs: project, legal and repair documentation.
 - .github/workflows: CI quality checks.

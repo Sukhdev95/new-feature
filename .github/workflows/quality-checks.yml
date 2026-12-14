@@ -52,6 +52,21 @@ jobs:
       - name: Run Admin Web lint
         working-directory: apps/admin_web
         run: npm run lint
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install workspace dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Build Admin Web
+        run: npm run build
+      - name: Run Admin Web lint
+        run: npm run lint
 
   student-app:
     name: Flutter Analyze, Tests and Android Build
