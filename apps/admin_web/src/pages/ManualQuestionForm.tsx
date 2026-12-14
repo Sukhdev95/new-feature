@@ -197,6 +197,15 @@ export default function ManualQuestionForm({
       setError('Valid HTTP/HTTPS Source URL भरें।')
       return
     }
+    if (!form.source_name.trim() || !form.source_title.trim()) {
+      setError('Source Name और Source Title अनिवार्य हैं।')
+      return
+    }
+
+    if (!form.source_name.trim() || !form.source_title.trim()) {
+      setError('Source Name और Source Title अनिवार्य हैं।')
+      return
+    }
 
     setSaving(true)
     let questionId: string | null = null
@@ -522,7 +531,7 @@ export default function ManualQuestionForm({
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingBottom: 8 }}>
               <button type="button" className="q-advanced-btn" onClick={onClose} disabled={saving}>Cancel</button>
-              <button type="submit" className="q-advanced-btn q-import-btn" disabled={saving || catalogLoading || !subjects.length || !topics.length}>
+              <button type="submit" className="q-advanced-btn q-import-btn" disabled={saving || catalogLoading}>
                 <Save size={16} /> {saving ? 'Saving...' : 'Save Question'}
               </button>
             </div>

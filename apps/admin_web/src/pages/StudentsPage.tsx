@@ -364,23 +364,28 @@ export default function StudentsPage() {
     setStatusNotice(`${filteredStudents.length} students CSV में export हो गए।`)
   }
 
+  // apps/admin_web/src/pages/StudentsPage.tsx
+
   async function toggleAccountStatus(student: Student) {
-    const nextStatus: 'active' | 'blocked' =
-      student.account_status === 'blocked' ? 'active' : 'blocked'
+    const action = student.account_status === 'blocked' ? 'unblock' : 'block'
+    const nextStatus: 'active' | 'blocked' = action === 'block' ? 'blocked' : 'active'
+
     setConfirmingBlockId(null)
     setStatusUpdatingId(student.student_id)
     setError('')
     setStatusNotice('')
 
     try {
-      const { error: upsertError } = await supabase
-        .from('student_account_status')
-        .upsert(
-          { user_id: student.student_id, status: nextStatus },
-          { onConflict: 'user_id' },
-        )
+      const { data, error: fnError } = await supabase.functions.invoke('manage-student', {
+        body: {
+          student_id: student.student_id,
+          action,
+          reason: action === 'block' ? 'Blocked by Admin from Student Directory' : '',
+        },
+      })
 
-      if (upsertError) throw upsertError
+      if (fnError) throw fnError
+      if (data?.error) throw new Error(data.error)
 
       setStudents((prev) =>
         prev.map((item) =>
@@ -396,7 +401,7 @@ export default function StudentsPage() {
       )
       setStatusNotice(
         nextStatus === 'blocked'
-          ? `${student.full_name || student.email} का अकाउंट Blocked कर दिया गया है।`
+          ? `${student.full_name || student.email} का अकाउंट Auth और Database दोनों में Blocked कर दिया गया है।`
           : `${student.full_name || student.email} का अकाउंट पुनः Active कर दिया गया है।`,
       )
     } catch (updateError) {
@@ -410,7 +415,6 @@ export default function StudentsPage() {
       setStatusUpdatingId(null)
     }
   }
-
   return (
     <div className="students-page">
       {/* Navy Hero Header */}

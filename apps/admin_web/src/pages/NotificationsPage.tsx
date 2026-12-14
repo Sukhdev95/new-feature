@@ -85,16 +85,14 @@ export default function NotificationsPage() {
     setError('')
 
     try {
-      const [announcementResult, readResult] =
+            const [announcementResult, readResult] =
         await Promise.all([
           supabase
             .from('announcements')
             .select('*')
             .order('created_at', { ascending: false }),
 
-          supabase
-            .from('announcement_reads')
-            .select('announcement_id'),
+          supabase.rpc('get_announcement_read_counts'),
         ])
 
       if (announcementResult.error) throw announcementResult.error
@@ -104,12 +102,11 @@ export default function NotificationsPage() {
         (announcementResult.data ?? []) as Announcement[]
       )
 
-      // हर Announcement को कितने Students ने पढ़ा, उसकी गिनती
+      // Server-side RPC से हर Announcement के सटीक Read Counts (1000-row limit के बिना)
       const counts: Record<string, number> = {}
 
-      for (const row of readResult.data ?? []) {
-        const id = row.announcement_id
-        counts[id] = (counts[id] ?? 0) + 1
+      for (const row of (readResult.data ?? []) as Array<{ announcement_id: string; read_count: number }>) {
+        counts[row.announcement_id] = Number(row.read_count ?? 0)
       }
 
       setReadCounts(counts)

@@ -6,11 +6,13 @@ import 'testkosh_theme.dart';
 import '../services/language_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/testkosh_logo.dart';
+import '../widgets/ask_help_sheet.dart';
 import 'exam_detail_screen.dart';
 import 'my_results_screen.dart';
 import 'my_tests_screen.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
+import 'leaderboard_screen.dart';
 // Student Performance और Topic-wise Analytics Screen
 import 'performance_analytics_screen.dart';
 import 'result_screen.dart';
@@ -472,6 +474,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             tooltip: language.text(hi: 'सूचनाएँ', en: 'Notifications'),
           ),
+          IconButton(
+            onPressed: () => showAskHelpSheet(context),
+            tooltip: language.text(hi: 'मदद / पूछें', en: 'Ask / Help'),
+            icon: const Icon(Icons.help_outline_rounded),
+          ),
+          
           // Profile को ऊपर दाईं ओर से अलग Screen के रूप में खोलें
           IconButton(
             onPressed: () {
@@ -495,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SubjectCatalogScreen(),
           const MyTestsScreen(),
           const MyResultsScreen(showAppBar: false),
-          const PerformanceAnalyticsScreen(showAppBar: false),
+          const LeaderboardScreen(showAppBar: false),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -525,9 +533,9 @@ class _HomeScreenState extends State<HomeScreen> {
             label: language.text(hi: 'परिणाम', en: 'Results'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: language.text(hi: 'एनालिटिक्स', en: 'Analytics'),
+            icon: const Icon(Icons.emoji_events_outlined),
+            selectedIcon: const Icon(Icons.emoji_events_rounded),
+            label: language.text(hi: 'रैंकिंग', en: 'Ranks'),
           ),
         ],
       ),
@@ -571,35 +579,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 _performanceGrid(data, language),
                 const SizedBox(height: 12),
 
-                // Detailed Analytics Screen खोलने का Button
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() => selectedIndex = 4);
-                    },
-                    icon: Icon(
-                      Icons.insights_rounded,
-                      color: this.context.tk.primary,
+              // Detailed Analytics Screen खोलने का Button
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PerformanceAnalyticsScreen(),
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    Icons.insights_rounded,
+                    color: this.context.tk.primary,
+                  ),
+                  label: Text(
+                    language.text(
+                      hi: 'विस्तृत Performance देखें',
+                      en: 'View Detailed Performance',
                     ),
-                    label: Text(
-                      language.text(
-                        hi: 'विस्तृत Performance देखें',
-                        en: 'View Detailed Performance',
-                      ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: this.context.tk.primary,
+                    side: BorderSide(
+                    color: this.context.tk.primary,
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: this.context.tk.primary,
-                      side: BorderSide(
-                        color: this.context.tk.primary,
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
+              ),
 
                 const SizedBox(height: 22),
                 _studyStreakCard(data, language),
@@ -861,8 +874,8 @@ class _HomeScreenState extends State<HomeScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            context.tk.primary,
-            context.tk.primary.withValues(alpha: 0.85),
+            context.tk.header,
+            context.tk.header,
           ],
         ),
         borderRadius: BorderRadius.circular(16),
@@ -1232,13 +1245,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // लंबे Test Name को दो Lines तक दिखाएँ और भाषा के अनुसार Title चुनें
             title: Text(
-              language.isHindi
-                  ? (attempt['test_title_hi'] as String? ??
-                      attempt['test_title'] as String? ??
-                      'Test')
-                  : (attempt['test_title_en'] as String? ??
-                      attempt['test_title'] as String? ??
-                      'Test'),
+              () {
+                final hi = (attempt['test_title_hi'] ?? '').toString().trim();
+                final fallback = (attempt['test_title'] ?? '').toString().trim();
+                final en = (attempt['test_title_en'] ?? '').toString().trim();
+                if (hi.isNotEmpty) return hi;
+                if (fallback.isNotEmpty) return fallback;
+                return en.isNotEmpty ? en : 'Test';
+              }(),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600, height: 1.2),
@@ -1253,13 +1267,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // जिस Attempt पर Tap किया है, उसी का Result खोलें
             onTap: () {
-              final localizedTitle = language.isHindi
-                  ? (attempt['test_title_hi'] as String? ??
-                      attempt['test_title'] as String? ??
-                      'Test')
-                  : (attempt['test_title_en'] as String? ??
-                      attempt['test_title'] as String? ??
-                      'Test');
+              final hi = (attempt['test_title_hi'] ?? '').toString().trim();
+              final fallback = (attempt['test_title'] ?? '').toString().trim();
+              final en = (attempt['test_title_en'] ?? '').toString().trim();
+              final localizedTitle = hi.isNotEmpty
+                  ? hi
+                  : (fallback.isNotEmpty ? fallback : (en.isNotEmpty ? en : 'Test'));
               Navigator.push(
                 context,
                 MaterialPageRoute(

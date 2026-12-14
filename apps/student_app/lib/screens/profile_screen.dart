@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'testkosh_theme.dart';
 
 import 'auth_screen.dart';
-import 'saved_questions_screen.dart';
+import '../widgets/ask_help_sheet.dart';
 import '../services/fcm_service.dart';
 // App की भाषा प्राप्त करने और बदलने की Service
 import '../services/language_service.dart';
@@ -893,7 +893,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [tk.primary, tk.primary],
+                    colors: [tk.header, tk.header],
                   ),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
@@ -919,7 +919,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       child: Icon(
                         Icons.person_rounded,
-                        color: tk.onPrimary,
+                        color: tk.onHeader,
                         size: 30,
                       ),
                     ),
@@ -933,7 +933,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: tk.onPrimary,
+                              color: tk.onHeader,
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                               decoration: TextDecoration.none,
@@ -945,7 +945,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: tk.onPrimary.withValues(alpha: 0.8),
+                              color: tk.onHeader.withValues(alpha: 0.8),
                               fontSize: 12,
                               decoration: TextDecoration.none,
                             ),
@@ -966,7 +966,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 en: 'Student Account',
                               ),
                               style: TextStyle(
-                                color: tk.onPrimary,
+                                color: tk.onHeader,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 decoration: TextDecoration.none,
@@ -1095,43 +1095,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
-              _profileSectionTitle(
-                language.text(hi: 'अध्ययन सामग्री', en: 'Study Material'),
-                Icons.menu_book_rounded,
-              ),
-              const SizedBox(height: 10),
-              Container(
-                decoration: BoxDecoration(
-                  color: tk.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: tk.border),
-                ),
-                child: ListTile(
-                  leading: Icon(Icons.bookmarks_outlined, color: navy),
-                  title: Text(
-                    language.text(hi: 'सेव किए गए प्रश्न', en: 'Saved Questions'),
-                    style: TextStyle(
-                      color: tk.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    language.text(
-                      hi: 'बुकमार्क किए गए प्रश्नों को दोबारा देखें',
-                      en: 'Review your bookmarked questions',
-                    ),
-                    style: TextStyle(color: tk.textSecondary, fontSize: 12),
-                  ),
-                  trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const SavedQuestionsScreen(),
-                    ),
-                  ),
-                ),
-              ),
+              
               const SizedBox(height: 22),
               _profileSectionTitle(
                 language.text(hi: 'ऐप सेटिंग्स', en: 'App Settings'),
@@ -1216,7 +1180,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _profileSectionTitle(
                 language.text(hi: 'कानूनी जानकारी और सहायता', en: 'Legal & Support'),
                 Icons.gavel_rounded,
+                
               ),
+                    ListTile(
+                      leading: Icon(Icons.support_agent_rounded, color: tk.accent),
+                      title: Text(
+                        language.text(hi: 'मदद / समस्या बताएँ (Ask)', en: 'Ask / Report an Issue'),
+                        style: TextStyle(
+                          color: tk.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        language.text(
+                          hi: 'ऐप या टेस्ट से जुड़ी किसी भी समस्या की शिकायत करें',
+                          en: 'Get help or report an app/question issue',
+                        ),
+                        style: TextStyle(color: tk.textMuted, fontSize: 11),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted),
+                      onTap: () => showAskHelpSheet(context),
+                    ),
+                    Divider(height: 1, color: tk.border),
               const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(

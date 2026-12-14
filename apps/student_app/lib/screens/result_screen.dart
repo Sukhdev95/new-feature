@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:testkosh/screens/leaderboard_screen.dart';
 import 'answer_review_screen.dart';
 import 'performance_analytics_screen.dart';
 import 'revision_screen.dart';
@@ -644,26 +645,42 @@ class _ResultScreenState extends State<ResultScreen> {
                               valueColor: AlwaysStoppedAnimation<Color>(orange),
                             ),
                           ),
-                          const SizedBox(height: 13),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                language.text(hi: 'शुद्धता', en: 'Accuracy'),
-                                style: TextStyle(
-                                  color: tk.textSecondary,
-                                  fontSize: 13,
+                          const SizedBox(height: 10),
+
+                          // Direct Test Leaderboard Button
+                          SizedBox(
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => LeaderboardScreen(
+                                      initialTestId: result['test_id']?.toString(),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: Icon(
+                                Icons.emoji_events_rounded,
+                                color: navy,
+                                size: 20,
+                              ),
+                              label: Text(
+                                language.text(
+                                  hi: 'इस टेस्ट का लीडरबोर्ड देखें',
+                                  en: 'View Test Leaderboard',
+                                ),
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: navy,
+                                side: BorderSide(color: navy.withValues(alpha: 0.55)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                               ),
-                              Text(
-                                '${accuracy.toStringAsFixed(1)}%',
-                                style: TextStyle(
-                                  color: navy,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),

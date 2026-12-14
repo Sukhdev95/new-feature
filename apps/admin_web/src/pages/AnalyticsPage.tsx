@@ -112,7 +112,7 @@ export default function AnalyticsPage() {
 
       // केवल रिपोर्ट में मौजूद Students के Profiles छोटे Batches में लोड करें
       const userIds = Array.from(
-        new Set(attemptData.map((attempt) => attempt.user_id).filter(Boolean)),
+        new Set(attemptData.map((attempt) => attempt.user_id).filter((id): id is string => Boolean(id))),
       )
       const profileMap: Record<
         string,
@@ -190,9 +190,9 @@ export default function AnalyticsPage() {
 
     // प्रत्येक Attempt की Row तैयार करें
     const rows = filteredAttempts.map((attempt) => [
-      studentProfiles[attempt.user_id]?.full_name ?? 'Name not available',
-      studentProfiles[attempt.user_id]?.mobile_number ?? '',
-      attempt.user_id,
+      attempt.user_id ? (studentProfiles[attempt.user_id]?.full_name ?? 'Name not available') : 'Deleted Student',
+      attempt.user_id ? (studentProfiles[attempt.user_id]?.mobile_number ?? '') : '',
+      attempt.user_id ?? 'deleted',
       attempt.tests?.title ?? 'Unknown Test',
       Number(attempt.obtained_marks ?? 0),
       Number(attempt.total_marks ?? 0),
@@ -330,11 +330,11 @@ export default function AnalyticsPage() {
     const startMatch = !startDate || attemptDate >= startDate
     const endMatch = !endDate || attemptDate <= endDate
 
-    const profile = studentProfiles[attempt.user_id]
+    const profile = attempt.user_id ? studentProfiles[attempt.user_id] : undefined
     const searchText = studentSearch.trim().toLowerCase()
     const studentMatch =
       !searchText ||
-      attempt.user_id.toLowerCase().includes(searchText) ||
+      (attempt.user_id ?? 'deleted student').toLowerCase().includes(searchText) ||
       (profile?.full_name ?? '').toLowerCase().includes(searchText) ||
       (profile?.mobile_number ?? '').toLowerCase().includes(searchText)
 
@@ -782,7 +782,7 @@ export default function AnalyticsPage() {
                 {filteredAttempts.slice(0, 20).map((attempt) => (
                   <tr key={attempt.id}>
                     <td style={styles.td}>
-                      {studentProfiles[attempt.user_id]?.full_name || 'Name not available'}
+                      {attempt.user_id ? (studentProfiles[attempt.user_id]?.full_name || 'Name not available') : 'Deleted Student'}
                     </td>
                     <td style={styles.td}>
                       {attempt.tests?.title ?? 'Unknown Test'}

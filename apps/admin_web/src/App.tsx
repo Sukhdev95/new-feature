@@ -13,6 +13,8 @@ const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 // Question Review History Audit Page
 const QuestionReviewHistoryPage = lazy(() => import('./pages/QuestionReviewHistoryPage'))
+// Global Question Review Queue
+const QuestionBankAdvanced = lazy(() => import('./pages/QuestionBankAdvanced'))
 
 // Admin Dashboard के सभी मुख्य Statistics
 type Stats = {
@@ -358,21 +360,19 @@ export default function App() {
         return
       }
 
-      // Student और Test IDs की Unique Lists बनाएँ
-      const studentIds = [...new Set(attempts.map((item) => item.user_id))]
-      const testIds = [...new Set(attempts.map((item) => item.test_id))]
+      // Student और Test IDs की Unique Lists बनाएँ (Deleted Users के null ID हटाएँ)
+      const studentIds = [...new Set(attempts.map((item) => item.user_id).filter((id): id is string => Boolean(id)))]
+      const testIds = [...new Set(attempts.map((item) => item.test_id).filter((id): id is string => Boolean(id)))]
 
       // Student Profiles और Test Titles प्राप्त करें
       const [profilesResult, testsResult] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('id, full_name')
-          .in('id', studentIds),
+        studentIds.length > 0
+          ? supabase.from('profiles').select('id, full_name').in('id', studentIds)
+          : Promise.resolve({ data: [], error: null }),
 
-        supabase
-          .from('tests')
-          .select('id, title')
-          .in('id', testIds),
+        testIds.length > 0
+          ? supabase.from('tests').select('id, title').in('id', testIds)
+          : Promise.resolve({ data: [], error: null }),
       ])
 
       if (profilesResult.error) throw profilesResult.error
@@ -501,7 +501,7 @@ export default function App() {
     { title: 'Total Tests', value: stats.tests, detail: 'Created test papers', icon: ClipboardList, page: 'tests' },
     { title: 'Total Questions', value: stats.questions, detail: 'Question bank', icon: FileText, page: 'tests' },
     { title: 'Total Attempts', value: stats.attempts, detail: 'Submitted attempts', icon: TrendingUp, page: 'analytics' },
-    { title: 'Pending Reviews', value: stats.pendingReviews, detail: 'Questions awaiting verification', icon: ShieldCheck, page: 'tests', review: true },
+    { title: 'Pending Reviews', value: stats.pendingReviews, detail: 'Questions awaiting verification', icon: ShieldCheck, page: 'review-queue', review: true },
   ]
 
   return (
@@ -626,6 +626,8 @@ export default function App() {
                   ? 'Analytics & Reports'
               : selectedPage === 'notifications'
                   ? 'Notifications Management'
+              : selectedPage === 'review-queue'
+                  ? 'Question Review Queue'
               : selectedPage === 'review-history'
                   ? 'Question Review History'
               : 'Dashboard'}
@@ -667,6 +669,11 @@ export default function App() {
       <AnalyticsPage />
     ) : selectedPage === 'notifications' ? (
       <NotificationsPage />
+    ) : selectedPage === 'review-queue' ? (
+      <QuestionBankAdvanced
+        reviewMode={true}
+        onComplete={() => void loadStats()}
+      />
     ) : selectedPage === 'review-history' ? (
       <QuestionReviewHistoryPage />
     ) : (
@@ -794,7 +801,7 @@ export default function App() {
           <button
             type="button"
             className="dashboard-review-button"
-            onClick={() => setSelectedPage('tests')}
+            onClick={() => setSelectedPage('review-queue')}
           >
             Review Questions <span aria-hidden="true">→</span>
           </button>

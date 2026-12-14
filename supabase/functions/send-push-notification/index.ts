@@ -531,30 +531,42 @@ Deno.serve(async (req: Request) => {
     let failed = 0;
     const invalidDeviceIds: string[] = [];
 
-    currentStage = "send_fcm_messages";
-    // सभी लक्षित Devices पर Notification भेजें
-    for (const device of validDevices) {
-      const result = await sendFcmMessage(
-        accessToken,
-        serviceAccount.project_id,
-        device.fcm_token,
-        announcement.title_hi || announcement.title_en || "TestKosh",
-        announcement.body_hi || announcement.body_en || "नई सूचना उपलब्ध है।",
-        announcement.id,
+        currentStage = "send_fcm_messages";
+    // 50-50 Devices के बैच में पैरेलल Notification भेजें ताकि Function Timeout न हो
+    const BATCH_SIZE = 50;
+    const notifTitle = announcement.title_hi || announcement.title_en || "TestKosh";
+    const notifBody = announcement.body_hi || announcement.body_en || "नई सूचना उपलब्ध है।";
+
+    for (let i = 0; i < validDevices.length; i += BATCH_SIZE) {
+      const batch = validDevices.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.allSettled(
+        batch.map((device) =>
+          sendFcmMessage(
+            accessToken,
+            serviceAccount.project_id,
+            device.fcm_token,
+            notifTitle,
+            notifBody,
+            announcement.id,
+          )
+        ),
       );
 
-      if (result.success) {
-        sent++;
-      } else {
-        failed++;
-
-        if (result.invalidToken) {
-          invalidDeviceIds.push(device.id);
+      batchResults.forEach((settled, idx) => {
+        const device = batch[idx];
+        if (settled.status === "fulfilled" && settled.value.success) {
+          sent++;
+        } else {
+          failed++;
+          if (settled.status === "fulfilled" && settled.value.invalidToken) {
+            invalidDeviceIds.push(device.id);
+          }
+          console.error(
+            "FCM Send Error:",
+            settled.status === "fulfilled" ? settled.value.error : settled.reason,
+          );
         }
-
-        // Error Details Server Log में रहेंगी
-        console.error("FCM Send Error:", result.error);
-      }
+      });
     }
 
     currentStage = "cleanup_invalid_tokens";

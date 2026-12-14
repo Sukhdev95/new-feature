@@ -142,39 +142,53 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
         .update({ marks, negative_marks: negativeMarks }).eq('question_id', questionId)
       if (mappingError) throw mappingError
 
-      // पहले Correct Answer हटाएँ, फिर पुराने Options बदलें ताकि Foreign Key सुरक्षित रहे।
-      const { error: answerDeleteError } = await supabase.from('question_answers').delete().eq('question_id', questionId)
-      if (answerDeleteError) throw answerDeleteError
-      const { error: optionDeleteError } = await supabase.from('question_options').delete().eq('question_id', questionId)
-      if (optionDeleteError) throw optionDeleteError
+  // apps/admin_web/src/pages/EditQuestionForm.tsx (handleSubmit के अंदर)
 
-      const optionRows = options.map((option, index) => ({
-        question_id: questionId, option_text: option.hi.trim(),
-        option_text_hi: option.hi.trim(), option_text_en: option.en.trim(), sort_order: index + 1,
-      }))
-      const { data: savedOptions, error: optionInsertError } = await supabase.from('question_options')
-        .insert(optionRows).select('id,sort_order')
-      if (optionInsertError) throw optionInsertError
-      const correctIndex = ['A', 'B', 'C', 'D'].indexOf(form.correct_option)
-      const correctOption = savedOptions?.find(item => item.sort_order === correctIndex + 1)
-      if (!correctOption) throw new Error('Correct Answer Option Save नहीं हुआ।')
-      const { error: answerInsertError } = await supabase.from('question_answers')
-        .insert({ question_id: questionId, correct_option_id: correctOption.id })
-      if (answerInsertError) throw answerInsertError
+  // पुराने Options के UUIDs सुरक्षित रखते हुए UPDATE करें ताकि पुराने attempt_answers में selected_option_id NULL न हो
+  const updatedOptionIds: { id: string; sort_order: number }[] = []
 
-      // Explanation खाली करने पर पुरानी Explanation हटाएँ, अन्यथा Upsert करें।
-      if (form.explanation_hi.trim() || form.explanation_en.trim()) {
-        const { error: explanationError } = await supabase.from('question_explanations').upsert({
-          question_id: questionId,
-          explanation_text: form.explanation_hi.trim() || form.explanation_en.trim(),
-          explanation_text_hi: form.explanation_hi.trim() || null,
-          explanation_text_en: form.explanation_en.trim() || null,
-        }, { onConflict: 'question_id' })
-        if (explanationError) throw explanationError
-      } else {
-        const { error: explanationDeleteError } = await supabase.from('question_explanations').delete().eq('question_id', questionId)
-        if (explanationDeleteError) throw explanationDeleteError
-      }
+  for (let index = 0; index < options.length; index++) {
+    const option = options[index]
+    const payload = {
+      question_id: questionId,
+      option_text: option.hi.trim(),
+      option_text_hi: option.hi.trim(),
+      option_text_en: option.en.trim(),
+      sort_order: index + 1,
+    }
+
+    if (option.id) {
+      const { data: updatedOpt, error: optUpdateErr } = await supabase
+        .from('question_options')
+        .update(payload)
+        .eq('id', option.id)
+        .eq('question_id', questionId)
+        .select('id, sort_order')
+        .single()
+      if (optUpdateErr) throw optUpdateErr
+      updatedOptionIds.push(updatedOpt)
+    } else {
+      const { data: insertedOpt, error: optInsertErr } = await supabase
+        .from('question_options')
+        .insert(payload)
+        .select('id, sort_order')
+        .single()
+      if (optInsertErr) throw optInsertErr
+      updatedOptionIds.push(insertedOpt)
+    }
+  }
+
+  const correctIndex = ['A', 'B', 'C', 'D'].indexOf(form.correct_option)
+  const correctOption = updatedOptionIds.find(item => item.sort_order === correctIndex + 1)
+  if (!correctOption) throw new Error('Correct Answer Option Save नहीं हुआ।')
+
+  const { error: answerUpsertError } = await supabase
+    .from('question_answers')
+    .upsert(
+      { question_id: questionId, correct_option_id: correctOption.id },
+      { onConflict: 'question_id' },
+    )
+  if (answerUpsertError) throw answerUpsertError
 
       // Source Metadata Admin-only Table में Update करें।
       const { error: sourceError } = await supabase.from('question_sources').upsert({
@@ -196,6 +210,23 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
         updated_at: new Date().toISOString(),
       }, { onConflict: 'question_id' })
       if (reviewError) throw reviewError
+
+      // यदि यह प्रश्न किसी Published Test से जुड़ा है, तो उसे Draft में बदलें ताकि Students को unapproved error न आए।
+      const { data: linkedTests, error: linkedTestsError } = await supabase
+        .from('test_questions')
+        .select('test_id')
+        .eq('question_id', questionId)
+      if (linkedTestsError) throw linkedTestsError
+
+      const linkedTestIds = [...new Set((linkedTests || []).map(row => row.test_id))]
+      if (linkedTestIds.length > 0) {
+        const { error: unpublishError } = await supabase
+          .from('tests')
+          .update({ is_published: false })
+          .in('id', linkedTestIds)
+          .eq('is_published', true)
+        if (unpublishError) throw unpublishError
+      }
 
       onSaved()
       onClose()
