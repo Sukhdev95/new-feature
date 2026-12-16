@@ -1737,19 +1737,6 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                        ..._questionImageUrls(question).map((imageUrl) => Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.network(
-                              imageUrl,
-                              width: double.infinity,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                            ),
-                          ),
-                        )),
-
                 // Questions का Status Summary दिखाएँ
                 buildQuestionSummary(questions),
                 // सभी Questions का Navigation Panel दिखाएँ
@@ -1770,6 +1757,19 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                             color: this.context.tk.primary,
                           ),
                         ),
+
+                        ..._questionImageUrls(question).map((imageUrl) => Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.network(
+                              imageUrl,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        )),
 
                         // Mixed PYQ Test में हर प्रश्न का अपना Exam / Year दिखाएँ।
                         if ((question['question_origin']?.toString() == 'pyq') &&
