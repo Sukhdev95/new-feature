@@ -271,8 +271,12 @@ export default function ManualQuestionForm({
       if (questionError) throw questionError
       questionId = question.id
 
-      // Images को Storage में रखें; Database में केवल URL/metadata जाएगा।
+      if (typeof questionId !== 'string' || !questionId) {
+        throw new Error('Question ID नहीं मिला। Images upload नहीं की जा सकतीं।')
+      }
+
       const uploadedMedia = await uploadQuestionImages(questionId, imageFiles)
+      // Images को Storage में रखें; Database में केवल URL/metadata जाएगा।
       uploadedImagePaths = uploadedMedia.map(item => item.path)
       if (uploadedMedia.length) {
         const { error: mediaError } = await supabase.from('questions').update({ question_media: uploadedMedia }).eq('id', questionId)
@@ -394,8 +398,22 @@ export default function ManualQuestionForm({
         // Partial failure पर Question की Storage images भी हटाएँ।
         const { data: mediaRow } = await supabase.from('questions').select('question_media').eq('id', questionId).maybeSingle()
         const mediaPaths = Array.isArray(mediaRow?.question_media) ? mediaRow.question_media.map((item: { path?: string }) => item.path).filter(Boolean) : []
-        const pathsToRemove = [...new Set([...mediaPaths, ...uploadedImagePaths])]
-        if (pathsToRemove.length) await supabase.storage.from('question-media').remove(pathsToRemove)
+        const pathsToRemove = [
+          ...new Set(
+            [...mediaPaths, ...uploadedImagePaths]
+              .filter((path): path is string => typeof path === 'string' && path.length > 0)
+          ),
+        ]
+
+        if (pathsToRemove.length) {
+          const { error: storageCleanupError } = await supabase.storage
+            .from('question-media')
+            .remove(pathsToRemove)
+
+          if (storageCleanupError) {
+            console.error('Question image cleanup failed:', storageCleanupError)
+          }
+        }
         const cleanup = await Promise.all([
           supabase.from('test_questions').delete().eq('question_id', questionId),
           supabase.from('question_quality_reviews').delete().eq('question_id', questionId),
