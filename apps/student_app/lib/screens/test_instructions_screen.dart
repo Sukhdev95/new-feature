@@ -5,7 +5,7 @@ import 'test_screen.dart';
 import '../services/language_service.dart';
 
 // टेस्ट शुरू होने से पहले विद्यार्थी को सभी जरूरी जानकारी दिखाएँ।
-class TestInstructionsScreen extends StatelessWidget {
+class TestInstructionsScreen extends StatefulWidget {
   final String testId;
   final String testTitle;
   final String examName;
@@ -36,11 +36,30 @@ class TestInstructionsScreen extends StatelessWidget {
     this.originalExamLabels = const [],
   });
 
+  @override
+  State<TestInstructionsScreen> createState() => _TestInstructionsScreenState();
+}
+
+class _TestInstructionsScreenState extends State<TestInstructionsScreen> {
+  // निर्देशों की डिफ़ॉल्ट भाषा हिन्दी रहेगी; ऊपर Translate आइकन से हिन्दी/अंग्रेज़ी बदल सकते हैं।
+  bool _isInstructionsHindi = true;
+
+  String _pickText(
+    LanguageService language, {
+    required String hi,
+    required String en,
+  }) {
+    return _isInstructionsHindi ? hi : en;
+  }
+
   String _formatMarkValue(double value) {
     if (value == value.roundToDouble()) {
       return value.toInt().toString();
     }
-    return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    return value
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
   }
 
   @override
@@ -52,25 +71,41 @@ class TestInstructionsScreen extends StatelessWidget {
     final orange = tk.accent;
     final background = tk.background;
 
-    final double perQuestionMarks =
-        totalQuestions > 0 ? totalMarks / totalQuestions : 0.0;
+    final double perQuestionMarks = widget.totalQuestions > 0
+        ? widget.totalMarks / widget.totalQuestions
+        : 0.0;
     final String positiveLabel = '+${_formatMarkValue(perQuestionMarks)}';
     final String negativeLabel =
-        negativeMarking && negativeMarks > 0
-            ? '-${_formatMarkValue(negativeMarks)}'
+        widget.negativeMarking && widget.negativeMarks > 0
+            ? '-${_formatMarkValue(widget.negativeMarks)}'
             : '0';
 
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
         title: Text(
-          language.text(hi: 'टेस्ट निर्देश', en: 'Test Instructions'),
+          _pickText(
+            language,
+            hi: 'टेस्ट निर्देश',
+            en: 'Test Instructions',
+          ),
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         backgroundColor: tk.surface,
         foregroundColor: navy,
         elevation: 0,
         centerTitle: false,
+        actions: [
+          IconButton(
+            tooltip: _isInstructionsHindi
+                ? 'View instructions in English'
+                : 'निर्देश हिन्दी में देखें',
+            icon: const Icon(Icons.translate_rounded),
+            onPressed: () {
+              setState(() => _isInstructionsHindi = !_isInstructionsHindi);
+            },
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
@@ -115,7 +150,7 @@ class TestInstructionsScreen extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        examName,
+                        widget.examName,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -129,7 +164,7 @@ class TestInstructionsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  testTitle,
+                  widget.testTitle,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -137,11 +172,11 @@ class TestInstructionsScreen extends StatelessWidget {
                     height: 1.25,
                   ),
                 ),
-                if (testTitleEnglish.trim().isNotEmpty &&
-                    testTitleEnglish != testTitle) ...[
+                if (widget.testTitleEnglish.trim().isNotEmpty &&
+                    widget.testTitleEnglish != widget.testTitle) ...[
                   const SizedBox(height: 3),
                   Text(
-                    testTitleEnglish,
+                    widget.testTitleEnglish,
                     style: const TextStyle(
                       color: Colors.white70,
                       fontSize: 12,
@@ -149,7 +184,7 @@ class TestInstructionsScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (testType.isNotEmpty) ...[
+                if (widget.testType.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -164,7 +199,7 @@ class TestInstructionsScreen extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      _testTypeLabel(testType, language),
+                      _testTypeLabel(widget.testType, language),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
@@ -174,10 +209,10 @@ class TestInstructionsScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (description.trim().isNotEmpty) ...[
+                if (widget.description.trim().isNotEmpty) ...[
                   const SizedBox(height: 13),
                   Text(
-                    description,
+                    widget.description,
                     style: const TextStyle(
                       color: Colors.white70,
                       fontSize: 13,
@@ -185,7 +220,7 @@ class TestInstructionsScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (originalExamLabels.isNotEmpty) ...[
+                if (widget.originalExamLabels.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   Container(
                     width: double.infinity,
@@ -205,8 +240,8 @@ class TestInstructionsScreen extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '${language.text(hi: 'मूल परीक्षा', en: 'Original Exam')}: '
-                            '${originalExamLabels.join(', ')}',
+                            '${_pickText(language, hi: 'मूल परीक्षा', en: 'Original Exam')}: '
+                            '${widget.originalExamLabels.join(', ')}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,
@@ -225,8 +260,13 @@ class TestInstructionsScreen extends StatelessWidget {
           const SizedBox(height: 23),
 
           _sectionHeading(
-            language.text(hi: 'टेस्ट की मुख्य जानकारी', en: 'Test Overview'),
-            language.text(
+            _pickText(
+              language,
+              hi: 'टेस्ट की मुख्य जानकारी',
+              en: 'Test Overview',
+            ),
+            _pickText(
+              language,
               hi: 'प्रश्न, समय और अंक योजना की जाँच करें',
               en: 'Review questions, duration, and marking scheme',
             ),
@@ -241,8 +281,8 @@ class TestInstructionsScreen extends StatelessWidget {
                 child: _infoCard(
                   tk: tk,
                   icon: Icons.help_outline_rounded,
-                  value: '$totalQuestions',
-                  label: language.text(hi: 'प्रश्न', en: 'Questions'),
+                  value: '${widget.totalQuestions}',
+                  label: _pickText(language, hi: 'प्रश्न', en: 'Questions'),
                 ),
               ),
               const SizedBox(width: 9),
@@ -250,8 +290,8 @@ class TestInstructionsScreen extends StatelessWidget {
                 child: _infoCard(
                   tk: tk,
                   icon: Icons.timer_outlined,
-                  value: '$durationMinutes',
-                  label: language.text(hi: 'मिनट', en: 'Minutes'),
+                  value: '${widget.durationMinutes}',
+                  label: _pickText(language, hi: 'मिनट', en: 'Minutes'),
                 ),
               ),
               const SizedBox(width: 9),
@@ -259,8 +299,8 @@ class TestInstructionsScreen extends StatelessWidget {
                 child: _infoCard(
                   tk: tk,
                   icon: Icons.stars_rounded,
-                  value: '$totalMarks',
-                  label: language.text(hi: 'कुल अंक', en: 'Total Marks'),
+                  value: '${widget.totalMarks}',
+                  label: _pickText(language, hi: 'कुल अंक', en: 'Total Marks'),
                 ),
               ),
             ],
@@ -280,7 +320,11 @@ class TestInstructionsScreen extends StatelessWidget {
                 Expanded(
                   child: _markingChip(
                     value: positiveLabel,
-                    label: language.text(hi: 'सही उत्तर', en: 'Correct'),
+                    label: _pickText(
+                      language,
+                      hi: 'सही उत्तर',
+                      en: 'Correct',
+                    ),
                     bg: tk.successSoft,
                     fg: tk.success,
                   ),
@@ -289,11 +333,11 @@ class TestInstructionsScreen extends StatelessWidget {
                 Expanded(
                   child: _markingChip(
                     value: negativeLabel,
-                    label: language.text(hi: 'गलत उत्तर', en: 'Wrong'),
-                    bg: negativeMarking && negativeMarks > 0
+                    label: _pickText(language, hi: 'गलत उत्तर', en: 'Wrong'),
+                    bg: widget.negativeMarking && widget.negativeMarks > 0
                         ? tk.accentSoft
                         : tk.primarySoft,
-                    fg: negativeMarking && negativeMarks > 0
+                    fg: widget.negativeMarking && widget.negativeMarks > 0
                         ? tk.warning
                         : tk.primary,
                   ),
@@ -302,7 +346,11 @@ class TestInstructionsScreen extends StatelessWidget {
                 Expanded(
                   child: _markingChip(
                     value: '0',
-                    label: language.text(hi: 'छोड़ा गया', en: 'Unanswered'),
+                    label: _pickText(
+                      language,
+                      hi: 'छोड़ा गया',
+                      en: 'Unanswered',
+                    ),
                     bg: tk.background,
                     fg: tk.textSecondary,
                   ),
@@ -313,8 +361,13 @@ class TestInstructionsScreen extends StatelessWidget {
           const SizedBox(height: 22),
 
           _sectionHeading(
-            language.text(hi: 'महत्वपूर्ण निर्देश', en: 'Important Instructions'),
-            language.text(
+            _pickText(
+              language,
+              hi: 'महत्वपूर्ण निर्देश',
+              en: 'Important Instructions',
+            ),
+            _pickText(
+              language,
               hi: 'टेस्ट शुरू करने से पहले नियम ध्यान से पढ़ें',
               en: 'Read all instructions carefully before starting',
             ),
@@ -325,7 +378,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '01',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'टेस्ट शुरू होते ही टाइमर चालू हो जाएगा।',
               en: 'Timer starts immediately when the test opens.',
             ),
@@ -334,7 +388,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '02',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'उत्तर चुनने से पहले प्रत्येक प्रश्न ध्यान से पढ़ें।',
               en: 'Read each question carefully before selecting an answer.',
             ),
@@ -343,7 +398,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '03',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'प्रश्न बदलने के लिए Previous और Next बटन का उपयोग करें।',
               en: 'Use Previous and Next buttons to navigate between questions.',
             ),
@@ -352,7 +408,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '04',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'बाद में देखने के लिए किसी भी प्रश्न को Review में Mark कर सकते हैं।',
               en: 'You can mark any question for review and revisit it later.',
             ),
@@ -361,7 +418,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '05',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'टेस्ट सबमिट करने से पहले अपने सभी उत्तर जाँच लें।',
               en: 'Review your selected answers before submitting the test.',
             ),
@@ -370,7 +428,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '06',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'सबमिट करने के बाद उत्तरों में बदलाव नहीं किया जा सकेगा।',
               en: 'Once submitted, answers cannot be modified.',
             ),
@@ -379,7 +438,8 @@ class TestInstructionsScreen extends StatelessWidget {
           _instructionTile(
             tk: tk,
             number: '07',
-            title: language.text(
+            title: _pickText(
+              language,
               hi: 'समय समाप्त होने पर टेस्ट अपने आप सबमिट हो जाएगा।',
               en: 'The test will be submitted automatically when time runs out.',
             ),
@@ -392,10 +452,10 @@ class TestInstructionsScreen extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              color: negativeMarking ? tk.accentSoft : tk.successSoft,
+              color: widget.negativeMarking ? tk.accentSoft : tk.successSoft,
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: negativeMarking
+                color: widget.negativeMarking
                     ? tk.warning.withValues(alpha: 0.25)
                     : tk.success.withValues(alpha: 0.25),
               ),
@@ -404,10 +464,10 @@ class TestInstructionsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  negativeMarking
+                  widget.negativeMarking
                       ? Icons.warning_amber_rounded
                       : Icons.check_circle_outline_rounded,
-                  color: negativeMarking ? tk.warning : tk.success,
+                  color: widget.negativeMarking ? tk.warning : tk.success,
                   size: 25,
                 ),
                 const SizedBox(width: 11),
@@ -416,29 +476,33 @@ class TestInstructionsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        negativeMarking
-                            ? language.text(
+                        widget.negativeMarking
+                            ? _pickText(
+                                language,
                                 hi: 'नेगेटिव मार्किंग लागू है',
                                 en: 'Negative Marking Applicable',
                               )
-                            : language.text(
+                            : _pickText(
+                                language,
                                 hi: 'कोई नेगेटिव मार्किंग नहीं',
                                 en: 'No Negative Marking',
                               ),
                         style: TextStyle(
-                          color: negativeMarking ? tk.warning : tk.success,
+                          color: widget.negativeMarking ? tk.warning : tk.success,
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        negativeMarking
-                            ? language.text(
-                                hi: 'हर सही उत्तर पर $positiveLabel अंक मिलेंगे और हर गलत उत्तर पर ${_formatMarkValue(negativeMarks)} अंक काटे जाएँगे।',
-                                en: 'Each correct answer awards $positiveLabel marks and ${_formatMarkValue(negativeMarks)} marks will be deducted for each wrong answer.',
+                        widget.negativeMarking
+                            ? _pickText(
+                                language,
+                                hi: 'हर सही उत्तर पर $positiveLabel अंक मिलेंगे और हर गलत उत्तर पर ${_formatMarkValue(widget.negativeMarks)} अंक काटे जाएँगे।',
+                                en: 'Each correct answer awards $positiveLabel marks and ${_formatMarkValue(widget.negativeMarks)} marks will be deducted for each wrong answer.',
                               )
-                            : language.text(
+                            : _pickText(
+                                language,
                                 hi: 'हर सही उत्तर पर $positiveLabel अंक मिलेंगे। गलत उत्तर के लिए कोई अंक नहीं काटे जाएँगे।',
                                 en: 'Each correct answer awards $positiveLabel marks. No marks will be deducted for wrong answers.',
                               ),
@@ -474,7 +538,8 @@ class TestInstructionsScreen extends StatelessWidget {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    language.text(
+                    _pickText(
+                      language,
                       hi: 'शुरू करने से पहले शांत जगह चुनें और अपना इंटरनेट कनेक्शन जाँच लें।',
                       en: 'Choose a quiet place and check your internet connection before starting.',
                     ),
@@ -513,17 +578,21 @@ class TestInstructionsScreen extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) => TestScreen(
-                      testId: testId,
-                      testTitle: testTitle,
-                      durationMinutes: durationMinutes,
-                      totalMarks: totalMarks,
+                      testId: widget.testId,
+                      testTitle: widget.testTitle,
+                      durationMinutes: widget.durationMinutes,
+                      totalMarks: widget.totalMarks,
                     ),
                   ),
                 );
               },
               icon: const Icon(Icons.play_arrow_rounded, size: 23),
               label: Text(
-                language.text(hi: 'टेस्ट शुरू करें', en: 'Start Test'),
+                _pickText(
+                  language,
+                  hi: 'टेस्ट शुरू करें',
+                  en: 'Start Test',
+                ),
                 style: const TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w800,
@@ -723,26 +792,27 @@ class TestInstructionsScreen extends StatelessWidget {
   String _testTypeLabel(String value, LanguageService language) {
     switch (value.toLowerCase()) {
       case 'pyq':
-        return language.text(
+        return _pickText(
+          language,
           hi: 'पिछले वर्षों के प्रश्न (PYQ)',
           en: 'PREVIOUS YEAR QUESTIONS (PYQ)',
         );
       case 'practice':
       case 'practice_test':
-        return language.text(hi: 'अभ्यास टेस्ट', en: 'PRACTICE TEST');
+        return _pickText(language, hi: 'अभ्यास टेस्ट', en: 'PRACTICE TEST');
       case 'topic_test':
-        return language.text(hi: 'टॉपिक टेस्ट', en: 'TOPIC TEST');
+        return _pickText(language, hi: 'टॉपिक टेस्ट', en: 'TOPIC TEST');
       case 'mixed':
       case 'mixed_test':
-        return language.text(hi: 'मिश्रित टेस्ट', en: 'MIXED TEST');
+        return _pickText(language, hi: 'मिश्रित टेस्ट', en: 'MIXED TEST');
       case 'daily_quiz':
-        return language.text(hi: 'दैनिक क्विज़', en: 'DAILY QUIZ');
+        return _pickText(language, hi: 'दैनिक क्विज़', en: 'DAILY QUIZ');
       case 'current_affairs':
-        return language.text(hi: 'करंट अफेयर्स', en: 'CURRENT AFFAIRS');
+        return _pickText(language, hi: 'करंट अफेयर्स', en: 'CURRENT AFFAIRS');
       case 'mock':
       case 'mock_test':
       case 'full_mock':
-        return language.text(hi: 'फुल मॉक टेस्ट', en: 'FULL MOCK TEST');
+        return _pickText(language, hi: 'फुल मॉक टेस्ट', en: 'FULL MOCK TEST');
       default:
         return value.replaceAll('_', ' ').toUpperCase();
     }

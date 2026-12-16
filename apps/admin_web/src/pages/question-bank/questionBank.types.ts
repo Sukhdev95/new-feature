@@ -8,6 +8,13 @@ export type Question = {
   question_text_hi: string | null
   question_text_en: string | null
   question_image_url?: string | null
+  question_media?: {
+    url: string
+    path?: string
+    mime_type?: string
+    size_bytes?: number
+    sort_order?: number
+  }[] | null
   question_type?: string | null
   // PYQ / Practice की उत्पत्ति; पुरानी Rows में null रह सकता है।
   question_origin?: 'pyq' | 'practice' | null

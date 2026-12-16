@@ -68,11 +68,36 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           .order('created_at', ascending: false)
           .limit(60);
 
+      final Map<String, Map<String, dynamic>> uniqueById = {};
+      for (final raw in (rows as List)) {
+        final item = Map<String, dynamic>.from(raw as Map);
+        final id = item['id']?.toString() ?? '';
+        if (id.isNotEmpty) {
+          uniqueById[id] = item;
+        }
+      }
+
+      final selectedId = _selectedTestId;
+      if (selectedId != null &&
+          selectedId.isNotEmpty &&
+          !uniqueById.containsKey(selectedId)) {
+        final singleRow = await _supabase
+            .from('tests')
+            .select('id, title, title_hi, title_en')
+            .eq('id', selectedId)
+            .maybeSingle();
+        if (singleRow != null) {
+          final map = Map<String, dynamic>.from(singleRow as Map);
+          final id = map['id']?.toString() ?? '';
+          if (id.isNotEmpty) {
+            uniqueById[id] = map;
+          }
+        }
+      }
+
       if (!mounted) return;
       setState(() {
-        _availableTests = (rows as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        _availableTests = uniqueById.values.toList();
       });
     } catch (_) {
       // Test filter optional hai
@@ -664,17 +689,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: tk.border),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String?>(
-                value: _selectedTestId,
-                isExpanded: true,
-                icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
-                style: TextStyle(
-                  color: tk.textPrimary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-                items: [
+            child: Builder(
+              builder: (context) {
+                final dropdownItems = <DropdownMenuItem<String?>>[
                   DropdownMenuItem<String?>(
                     value: null,
                     child: Text(
@@ -694,12 +711,34 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       ),
                     ),
                   ),
-                ],
-                onChanged: (value) {
-                  setState(() => _selectedTestId = value);
-                  _loadLeaderboard();
-                },
-              ),
+                ];
+
+                final matchCount = _selectedTestId == null
+                    ? 1
+                    : dropdownItems
+                        .where((item) => item.value == _selectedTestId)
+                        .length;
+                final String? safeDropdownValue =
+                    matchCount == 1 ? _selectedTestId : null;
+
+                return DropdownButtonHideUnderline(
+                  child: DropdownButton<String?>(
+                    value: safeDropdownValue,
+                    isExpanded: true,
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
+                    style: TextStyle(
+                      color: tk.textPrimary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    items: dropdownItems,
+                    onChanged: (value) {
+                      setState(() => _selectedTestId = value);
+                      _loadLeaderboard();
+                    },
+                  ),
+                );
+              },
             ),
           ),
         ),

@@ -306,6 +306,23 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     return nextSave;
   }
 
+  // नई multi-image metadata और पुराने single image URL दोनों को support करें।
+  List<String> _questionImageUrls(Map<String, dynamic> question) {
+    final urls = <String>[];
+    final media = question['question_media'];
+    if (media is List) {
+      for (final item in media) {
+        if (item is Map && item['url'] is String) {
+          final url = (item['url'] as String).trim();
+          if (url.isNotEmpty && !urls.contains(url)) urls.add(url);
+        }
+      }
+    }
+    final legacy = question['question_image_url']?.toString().trim() ?? '';
+    if (urls.isEmpty && legacy.isNotEmpty) urls.add(legacy);
+    return urls.take(5).toList();
+  }
+
   // Supabase से Questions और उनके Options प्राप्त करें
   Future<List<Map<String, dynamic>>> loadQuestions() async {
     final supabase = Supabase.instance.client;
@@ -331,7 +348,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         .from('questions')
         .select(
           'id, question_text, question_text_hi, question_text_en, '
-          'question_image_url, question_origin, original_exam_name, '
+          'question_image_url, question_media, question_origin, original_exam_name, '
           'original_exam_year, marks, negative_marks, sort_order',
         )
         .inFilter('id', questionIds)
@@ -1720,17 +1737,18 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                        if ((question['question_image_url']?.toString().trim() ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          ClipRRect(
+                        ..._questionImageUrls(question).map((imageUrl) => Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: Image.network(
-                              question['question_image_url'].toString().trim(),
+                              imageUrl,
+                              width: double.infinity,
                               fit: BoxFit.contain,
                               errorBuilder: (_, _, _) => const SizedBox.shrink(),
                             ),
                           ),
-                        ],
+                        )),
 
                 // Questions का Status Summary दिखाएँ
                 buildQuestionSummary(questions),

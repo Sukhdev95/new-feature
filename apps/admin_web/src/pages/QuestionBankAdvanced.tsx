@@ -2131,7 +2131,7 @@ export default function QuestionBankAdvanced({
       )}
 
       {/* Existing Question Edit Form */}
-      {editQuestionId && !reviewMode && (
+      {editQuestionId && (
         <EditQuestionForm
           questionId={editQuestionId}
           onClose={() => setEditQuestionId(null)}
@@ -2139,7 +2139,7 @@ export default function QuestionBankAdvanced({
             // Updated Question, Options, Answer और Review Status फिर से Load करें।
             void loadQuestions()
             onComplete()
-            setMessage('Question Update हुआ। पुरानी Approval हटाकर Pending Review में भेजा गया।')
+            setMessage('Question और चुना गया Approval Status सफलतापूर्वक Update हुआ।')
           }}
         />
       )}

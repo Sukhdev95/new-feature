@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { uploadQuestionImages } from './questionMedia'
 
 type Subject = { id: string; name: string }
 type Topic = { id: string; subject_id: string; name: string }
@@ -94,6 +95,7 @@ export default function ManualQuestionForm({
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [imageFiles, setImageFiles] = useState<File[]>([])
 
   const filteredTopics = useMemo(
     () => topics.filter(topic => topic.subject_id === form.subject_id),
@@ -209,6 +211,7 @@ export default function ManualQuestionForm({
 
     setSaving(true)
     let questionId: string | null = null
+    let uploadedImagePaths: string[] = []
 
     try {
       // यदि Topic चुना गया हो तो उसी Topic में Hindi या English Duplicate रोकें और अगला sort_order निकालें।
@@ -267,6 +270,14 @@ export default function ManualQuestionForm({
 
       if (questionError) throw questionError
       questionId = question.id
+
+      // Images को Storage में रखें; Database में केवल URL/metadata जाएगा।
+      const uploadedMedia = await uploadQuestionImages(questionId, imageFiles)
+      uploadedImagePaths = uploadedMedia.map(item => item.path)
+      if (uploadedMedia.length) {
+        const { error: mediaError } = await supabase.from('questions').update({ question_media: uploadedMedia }).eq('id', questionId)
+        if (mediaError) throw mediaError
+      }
 
       // Test Builder से आया हो तो उसी Test में Mapping बनाएँ।
       if (testId) {
@@ -380,6 +391,11 @@ export default function ManualQuestionForm({
 
       // किसी चरण में Error आए तो Mapping सहित सभी Partial Records साफ करें।
       if (questionId) {
+        // Partial failure पर Question की Storage images भी हटाएँ।
+        const { data: mediaRow } = await supabase.from('questions').select('question_media').eq('id', questionId).maybeSingle()
+        const mediaPaths = Array.isArray(mediaRow?.question_media) ? mediaRow.question_media.map((item: { path?: string }) => item.path).filter(Boolean) : []
+        const pathsToRemove = [...new Set([...mediaPaths, ...uploadedImagePaths])]
+        if (pathsToRemove.length) await supabase.storage.from('question-media').remove(pathsToRemove)
         const cleanup = await Promise.all([
           supabase.from('test_questions').delete().eq('question_id', questionId),
           supabase.from('question_quality_reviews').delete().eq('question_id', questionId),
@@ -458,6 +474,24 @@ export default function ManualQuestionForm({
                   <textarea style={{ ...fieldStyle, minHeight: 100 }} value={form.question_en} required onChange={event => updateField('question_en', event.target.value)} disabled={saving} />
                 </label>
               </div>
+            </section>
+
+            <section style={sectionStyle}>
+              <h4>Question Images / प्रश्न की Images (अधिकतम 5)</h4>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>JPG, PNG या WebP चुनें। Upload से पहले image WebP में compress होगी (प्रति image अधिकतम 300 KB)।</p>
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={saving || imageFiles.length >= 5}
+                onChange={event => {
+                  const picked = Array.from(event.target.files || [])
+                  setImageFiles(previous => [...previous, ...picked].slice(0, 5))
+                  event.currentTarget.value = ''
+                }} />
+              {imageFiles.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 10, marginTop: 12 }}>
+                {imageFiles.map((file, index) => <div key={`${file.name}-${index}`} style={{ border: '1px solid var(--admin-border)', borderRadius: 8, padding: 8 }}>
+                  <img src={URL.createObjectURL(file)} alt={`Question image ${index + 1}`} style={{ width: '100%', height: 90, objectFit: 'contain' }} />
+                  <button type="button" disabled={saving} onClick={() => setImageFiles(previous => previous.filter((_, i) => i !== index))}>Remove</button>
+                </div>)}
+              </div>}
+              <small>{imageFiles.length}/5 selected</small>
             </section>
 
             <section style={sectionStyle}>

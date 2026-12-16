@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import {
+  normalizeQuestionMedia,
+  uploadQuestionImages,
+  type QuestionMediaItem,
+} from './questionMedia'
 
 type OptionValue = { id?: string; hi: string; en: string }
 type FormValue = {
@@ -32,6 +37,13 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [verification, setVerification] = useState({ source: false, answer: false, fact: false })
+  const [originalContentSnapshot, setOriginalContentSnapshot] = useState('')
+  const [questionMedia, setQuestionMedia] = useState<QuestionMediaItem[]>([])
+  const [newImageFiles, setNewImageFiles] = useState<File[]>([])
+  const [originalQuestionMedia, setOriginalQuestionMedia] =
+    useState<QuestionMediaItem[]>([])
+  const allVerified = verification.source && verification.answer && verification.fact
   const filteredTopics = useMemo(() => topics.filter(item => item.subject_id === form.subject_id), [topics, form.subject_id])
 
   useEffect(() => {
@@ -40,30 +52,43 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       setLoading(true)
       setError('')
       try {
-        const [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult] = await Promise.all([
+        const [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult, reviewResult] = await Promise.all([
           supabase.from('subjects').select('id,name').order('sort_order'),
           supabase.from('topics').select('id,subject_id,name').order('sort_order'),
-          supabase.from('questions').select('id,subject_id,topic_id,question_text_hi,question_text_en,question_text,question_origin,original_exam_name,original_exam_year,marks,negative_marks').eq('id', questionId).single(),
+          supabase.from('questions').select('id,subject_id,topic_id,question_text_hi,question_text_en,question_text,question_origin,original_exam_name,original_exam_year,marks,negative_marks,question_media,question_image_url').eq('id', questionId).single(),
           supabase.from('question_options').select('id,option_text,option_text_hi,option_text_en,sort_order').eq('question_id', questionId).order('sort_order'),
           supabase.from('question_answers').select('correct_option_id').eq('question_id', questionId).limit(1),
           supabase.from('question_explanations').select('explanation_text,explanation_text_hi,explanation_text_en').eq('question_id', questionId).limit(1),
           supabase.from('question_sources').select('source_name,source_title,source_url,source_page').eq('question_id', questionId).limit(1),
+          supabase.from('question_quality_reviews').select('review_status,source_verified,answer_verified,fact_verified').eq('question_id', questionId).maybeSingle(),
         ])
-        const failure = [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult].find(result => result.error)
+        const failure = [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult, reviewResult].find(result => result.error)
         if (failure?.error) throw failure.error
         if (!active) return
         const q = questionResult.data
+        if (!q) {
+          throw new Error('यह Question उपलब्ध नहीं है या Delete हो चुका है।')
+        }
+
+        setQuestionMedia(
+          normalizeQuestionMedia(q.question_media, q.question_image_url)
+        )
+        setOriginalQuestionMedia(
+          normalizeQuestionMedia(q.question_media, q.question_image_url)
+        )
+        setNewImageFiles([])
         // .single() के बावजूद TypeScript Data को null मान सकता है; आगे बढ़ने से पहले जाँचें।
-        if (!q) throw new Error('यह Question उपलब्ध नहीं है या Delete हो चुका है।')
         const source = sourceResult.data?.[0]
         const explanation = explanationResult.data?.[0]
+        const review = reviewResult.data
+        setVerification({ source: Boolean(review?.source_verified), answer: Boolean(review?.answer_verified), fact: Boolean(review?.fact_verified) })
         const optionRows = optionsResult.data || []
         if (optionRows.length !== 4) throw new Error('इस Question के चार Options उपलब्ध नहीं हैं। पहले Data ठीक करें।')
         const correctId = answerResult.data?.[0]?.correct_option_id
         const correctIndex = optionRows.findIndex(option => option.id === correctId)
         setSubjects(subjectsResult.data || [])
         setTopics(topicsResult.data || [])
-        setForm({
+        const loadedForm: FormValue = {
           subject_id: q.subject_id || '', topic_id: q.topic_id || '',
           question_hi: q.question_text_hi || q.question_text || '', question_en: q.question_text_en || '',
           explanation_hi: explanation?.explanation_text_hi || explanation?.explanation_text || '',
@@ -74,10 +99,13 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
           source_url: source?.source_url || '', source_page: source?.source_page || '',
           marks: String(q.marks ?? 1), negative_marks: String(q.negative_marks ?? 0),
           correct_option: ['A', 'B', 'C', 'D'][correctIndex] || 'A',
-        })
-        setOptions(optionRows.map(option => ({
+        }
+        const loadedOptions = optionRows.map(option => ({
           id: option.id, hi: option.option_text_hi || option.option_text || '', en: option.option_text_en || '',
-        })))
+        }))
+        setForm(loadedForm)
+        setOptions(loadedOptions)
+        setOriginalContentSnapshot(JSON.stringify({ form: loadedForm, options: loadedOptions }))
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : 'Question Data लोड नहीं हुआ।')
       } finally {
@@ -90,9 +118,12 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
 
   function updateField<K extends keyof FormValue>(key: K, value: FormValue[K]) {
     setForm(previous => ({ ...previous, [key]: value, ...(key === 'subject_id' ? { topic_id: '' } : {}) }))
+    // Content बदलते ही पुरानी Verification हटाएँ; Admin दोबारा Select All कर सकता है।
+    setVerification({ source: false, answer: false, fact: false })
   }
   function updateOption(index: number, key: 'hi' | 'en', value: string) {
     setOptions(previous => previous.map((item, i) => i === index ? { ...item, [key]: value } : item))
+    setVerification({ source: false, answer: false, fact: false })
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -110,6 +141,8 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
     } catch { return setError('Valid HTTP/HTTPS Source URL भरें।') }
     if (!form.source_name.trim() || !form.source_title.trim()) return setError('Source Name और Source Title जरूरी हैं।')
+    const contentChanged = originalContentSnapshot !== JSON.stringify({ form, options })
+    // तीनों Verification checkbox चुने होने पर ही Question Approved होगा।
 
     setSaving(true)
     try {
@@ -125,6 +158,23 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
         }
       }
 
+      // नई Images को Storage में Upload करें।
+      let uploadedMedia: QuestionMediaItem[] = []
+
+      if (newImageFiles.length > 0) {
+        uploadedMedia = await uploadQuestionImages(
+          questionId,
+          newImageFiles,
+          questionMedia.length,
+        )
+      }
+
+      const finalMedia = [...questionMedia, ...uploadedMedia]
+
+      if (finalMedia.length > 5) {
+        throw new Error('एक Question में अधिकतम 5 Images रख सकते हैं।')
+      }
+
       // Main Question Update करें; उसी Question ID से Test Mappings सुरक्षित रहेंगी।
       const { error: questionError } = await supabase.from('questions').update({
         subject_id: form.subject_id || null, topic_id: form.topic_id || null,
@@ -138,8 +188,24 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       if (questionError) throw questionError
 
       // सभी जुड़े Tests में Marks एक समान रखें, क्योंकि Grading Mapping से होती है।
-      const { error: mappingError } = await supabase.from('test_questions')
-        .update({ marks, negative_marks: negativeMarks }).eq('question_id', questionId)
+      const { error: questionMediaError } = await supabase
+        .from('questions')
+        .update({
+          question_media: finalMedia,
+          question_image_url: finalMedia[0]?.url || null,
+        })
+        .eq('id', questionId)
+
+      if (questionMediaError) throw questionMediaError
+
+      const { error: mappingError } = await supabase
+        .from('test_questions')
+        .update({
+          marks,
+          negative_marks: negativeMarks,
+        })
+        .eq('question_id', questionId)
+
       if (mappingError) throw mappingError
 
   // apps/admin_web/src/pages/EditQuestionForm.tsx (handleSubmit के अंदर)
@@ -198,34 +264,64 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       }, { onConflict: 'question_id' })
       if (sourceError) throw sourceError
 
-      // Content Edit होने पर पुरानी Approval और तीनों Verifications अमान्य होंगी।
-      // Question को दोबारा Pending Review में भेजें; कोई Verification स्वतः न करें।
+      // Select All Verification से तीनों विकल्प चुने होने पर Question अपने-आप Approved होगा।
+      const isApproved = allVerified
+      const { data: authData, error: authError } = await supabase.auth.getUser()
+      if (authError) throw authError
+      if (isApproved && !authData.user) {
+        throw new Error('Approval के लिए Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
+      }
+      const reviewNow = new Date().toISOString()
       const { error: reviewError } = await supabase.from('question_quality_reviews').upsert({
-        question_id: questionId, review_status: 'pending',
+        question_id: questionId,
+        review_status: isApproved ? 'approved' : 'pending',
         quality_score: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? 90 : 100,
         quality_issues: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? ['Explanation उपलब्ध नहीं है।'] : [],
-        review_note: 'Question content edited; re-verification required.',
-        reviewed_by: null, reviewed_at: null,
-        source_verified: false, answer_verified: false, fact_verified: false,
-        updated_at: new Date().toISOString(),
+        review_note: isApproved ? 'Approved from Edit Question after all verifications.' : 'Saved from Edit Question; pending review.',
+        reviewed_by: isApproved ? authData.user!.id : null,
+        reviewed_at: isApproved ? reviewNow : null,
+        source_verified: verification.source,
+        answer_verified: verification.answer,
+        fact_verified: verification.fact,
+        updated_at: reviewNow,
       }, { onConflict: 'question_id' })
       if (reviewError) throw reviewError
 
-      // यदि यह प्रश्न किसी Published Test से जुड़ा है, तो उसे Draft में बदलें ताकि Students को unapproved error न आए।
-      const { data: linkedTests, error: linkedTestsError } = await supabase
-        .from('test_questions')
-        .select('test_id')
-        .eq('question_id', questionId)
-      if (linkedTestsError) throw linkedTestsError
+      // केवल वास्तविक Question Content बदलने पर जुड़े Published Tests को Draft करें।
+      if (contentChanged) {
+        const { data: linkedTests, error: linkedTestsError } = await supabase
+          .from('test_questions')
+          .select('test_id')
+          .eq('question_id', questionId)
+        if (linkedTestsError) throw linkedTestsError
 
-      const linkedTestIds = [...new Set((linkedTests || []).map(row => row.test_id))]
-      if (linkedTestIds.length > 0) {
-        const { error: unpublishError } = await supabase
-          .from('tests')
-          .update({ is_published: false })
-          .in('id', linkedTestIds)
-          .eq('is_published', true)
-        if (unpublishError) throw unpublishError
+        const linkedTestIds = [...new Set((linkedTests || []).map(row => row.test_id))]
+        if (linkedTestIds.length > 0) {
+          const { error: unpublishError } = await supabase
+            .from('tests')
+            .update({ is_published: false })
+            .in('id', linkedTestIds)
+            .eq('is_published', true)
+          if (unpublishError) throw unpublishError
+        }
+      }
+
+      const retainedPaths = new Set(
+        finalMedia.map(item => item.path).filter(Boolean)
+      )
+
+      const removedPaths = originalQuestionMedia
+        .filter(item => item.path && !retainedPaths.has(item.path))
+        .map(item => item.path)
+
+      if (removedPaths.length > 0) {
+        const { error: removeError } = await supabase.storage
+          .from('question-media')
+          .remove(removedPaths)
+
+        if (removeError) {
+          console.error('Old question images cleanup failed:', removeError.message)
+        }
       }
 
       onSaved()
@@ -239,7 +335,7 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
 
   const input = (key: keyof FormValue, label: string, required = false, type = 'text') => (
     <label style={labelStyle}>{label}
-      <input style={fieldStyle} type={type} value={String(form[key])} required={required}
+      <input style={fieldStyle} type={type} step={type === 'number' ? 'any' : undefined} value={String(form[key])} required={required}
         onChange={event => updateField(key, event.target.value as FormValue[typeof key])} disabled={saving} />
     </label>
   )
@@ -304,6 +400,88 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
                 </label>
               </div>
             </section>
+
+            <section style={sectionStyle}>
+            <h4>Question Images / प्रश्न की Images (अधिकतम 5)</h4>
+
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              disabled={saving}
+              onChange={event => {
+                const files = Array.from(event.target.files || [])
+                const remaining = 5 - questionMedia.length - newImageFiles.length
+
+                if (files.length > remaining) {
+                  setError(`अधिकतम 5 Images रख सकते हैं। अभी ${remaining} और जोड़ सकते हैं।`)
+                  event.target.value = ''
+                  return
+                }
+
+                setNewImageFiles(previous => [...previous, ...files].slice(0, remaining))
+                setError('')
+                event.target.value = ''
+              }}
+            />
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))',
+              gap: 12,
+              marginTop: 14,
+            }}>
+              {questionMedia.map((item, index) => (
+                <div key={item.path || item.url} style={{
+                  border: '1px solid var(--admin-border)',
+                  borderRadius: 8,
+                  padding: 8,
+                }}>
+                  <img
+                    src={item.url}
+                    alt={`Question image ${index + 1}`}
+                    style={{ width: '100%', height: 110, objectFit: 'contain' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setQuestionMedia(previous =>
+                      previous.filter((_, i) => i !== index)
+                    )}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+
+              {newImageFiles.map((file, index) => (
+                <div key={`${file.name}-${index}`} style={{
+                  border: '1px solid var(--admin-border)',
+                  borderRadius: 8,
+                  padding: 8,
+                }}>
+                  <img
+                    src={URL.createObjectURL(file)}
+                    alt={file.name}
+                    style={{ width: '100%', height: 110, objectFit: 'contain' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setNewImageFiles(previous =>
+                      previous.filter((_, i) => i !== index)
+                    )}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>
+              JPG, PNG और WebP स्वीकार हैं। प्रत्येक Image अधिकतम 300 KB तक compress होगी।
+            </p>
+          </section>
             <section style={sectionStyle}><h4>Options / चार विकल्प और सही उत्तर</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(380px,1fr))', gap: 14 }}>
                 {options.map((item, index) => <div key={index} style={{ display: 'grid', gap: 10, border: '1px solid var(--admin-border)', borderRadius: 10, padding: 14 }}>
@@ -350,7 +528,34 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
                 {input('marks', 'Marks *', true, 'number')}{input('negative_marks', 'Negative Marks', true, 'number')}
               </div>
             </section>
-            <div className="q-quality-disclaimer">Save करने पर पुरानी Approval हटेगी और Question दोबारा Pending Review में जाएगा।</div>
+            <section style={sectionStyle}>
+              <h4>Quality Verification & Approval / गुणवत्ता जाँच और अनुमोदन</h4>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12, fontWeight: 700, fontSize: 13, color: 'var(--admin-text)' }}>
+                <input type="checkbox" checked={allVerified}
+                  ref={element => { if (element) element.indeterminate = !allVerified && Object.values(verification).some(Boolean) }}
+                  onChange={event => setVerification({ source: event.target.checked, answer: event.target.checked, fact: event.target.checked })}
+                  disabled={saving} />
+                Select All Verification Checkboxes
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 10 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
+                  <input type="checkbox" checked={verification.source} onChange={event => setVerification(old => ({ ...old, source: event.target.checked }))} disabled={saving} />
+                  Source Verified / स्रोत सत्यापित
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
+                  <input type="checkbox" checked={verification.answer} onChange={event => setVerification(old => ({ ...old, answer: event.target.checked }))} disabled={saving} />
+                  Answer Verified / उत्तर सत्यापित
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
+                  <input type="checkbox" checked={verification.fact} onChange={event => setVerification(old => ({ ...old, fact: event.target.checked }))} disabled={saving} />
+                  Fact Verified / तथ्य सत्यापित
+                </label>
+              </div>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12, margin: '10px 0 0' }}>
+                Select All Verification Checkboxes चुनने पर तीनों Verification एक साथ सेव होंगे और Question Approved हो जाएगा।
+              </p>
+            </section>
+            <div className="q-quality-disclaimer">Question Content बदलने पर पुरानी Verification हटेगी। तीनों Verification दोबारा चुनकर Save करने पर Question Approved होगा।</div>
             <div
               style={{
                 position: 'sticky',

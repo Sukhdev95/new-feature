@@ -186,13 +186,54 @@ export default function QuestionPreview({
             {question.question_text_en || 'English question not available.'}
           </p>
 
-          {question.question_image_url && (
-            <img
-              src={question.question_image_url}
-              alt="Question"
-              className="q-preview-question-image"
-            />
-          )}
+          {/* Question की Multiple Images और पुरानी Single Image दोनों दिखाएँ */}
+          {(() => {
+            const savedMedia = Array.isArray(question.question_media)
+              ? question.question_media
+                  .filter((item: any) => item && typeof item.url === 'string')
+                  .slice(0, 5)
+              : []
+
+            const images = savedMedia.length > 0
+              ? savedMedia
+              : question.question_image_url
+                ? [{ url: question.question_image_url }]
+                : []
+
+            if (images.length === 0) return null
+
+            return (
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))',
+                gap: 12,
+                margin: '14px 0',
+              }}>
+                {images.map((item: any, index: number) => (
+                  <div
+                    key={item.path || item.url || index}
+                    style={{
+                      border: '1px solid var(--admin-border)',
+                      borderRadius: 10,
+                      padding: 8,
+                      background: 'var(--admin-surface-raised)',
+                    }}
+                  >
+                    <img
+                      src={item.url}
+                      alt={`Question image ${index + 1}`}
+                      style={{
+                        width: '100%',
+                        maxHeight: 260,
+                        objectFit: 'contain',
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
         </div>
 
         {/* Options */}
