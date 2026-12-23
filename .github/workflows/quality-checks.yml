@@ -1,3 +1,4 @@
+
 name: TestKosh Quality Checks
 
 on:
@@ -34,66 +35,60 @@ jobs:
   admin-web:
     name: Admin Web Build and Lint
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/admin_web/package-lock.json
-      - name: Install Admin Web dependencies
-        working-directory: apps/admin_web
-        run: npm ci
-      - name: Build Admin Web
-        working-directory: apps/admin_web
-        run: npm run build
-      - name: Run Admin Web lint
-        working-directory: apps/admin_web
-        run: npm run lint
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          cache-dependency-path: package-lock.json
+
       - name: Install workspace dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci
+
       - name: Build Admin Web
         run: npm run build
+
       - name: Run Admin Web lint
         run: npm run lint
 
   student-app:
     name: Flutter Analyze, Tests and Android Build
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.1'
           cache: true
+
       - name: Install Flutter dependencies
         working-directory: apps/student_app
         run: flutter pub get
+
       - name: Analyze Flutter code
         working-directory: apps/student_app
         run: flutter analyze --no-fatal-infos
+
       - name: Run Flutter tests
         working-directory: apps/student_app
         run: flutter test
+
       - name: Build Android debug APK
         working-directory: apps/student_app
         run: flutter build apk --debug
