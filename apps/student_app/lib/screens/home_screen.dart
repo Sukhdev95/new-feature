@@ -844,9 +844,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 10),
             ElevatedButton.icon(
-              onPressed: () {
-                setState(() => dashboardFuture = loadDashboard());
-              },
+            onPressed: _refreshDashboard,
               icon: Icon(Icons.refresh),
               label: Text(language.text(hi: 'Retry करें', en: 'Retry')),
             ),
