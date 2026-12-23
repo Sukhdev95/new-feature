@@ -1209,6 +1209,67 @@ export default function QuestionBankAdvanced({
   // ---------------------------------------------------
 
   // Review सफल होने पर true और असफल होने पर false Return होगा।
+  // Verification को Approval से अलग Save करें। इससे Question Pending ही रहता है।
+  async function saveQuestionVerification(
+    questionId: string,
+    verification: ReviewVerification,
+  ): Promise<boolean> {
+    if (reviewing || loading || importing) return false
+
+    const question = questions.find(item => item.id === questionId)
+    if (!question) {
+      setError('Question वर्तमान List में उपलब्ध नहीं है। Refresh करें।')
+      return false
+    }
+
+    setReviewing(true)
+    setError('')
+    setMessage('')
+
+    try {
+      const { data: { user }, error: userError } = await supabase.auth.getUser()
+      if (userError) throw userError
+      if (!user) throw new Error('Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
+
+      const now = new Date().toISOString()
+      const { error: saveError } = await supabase
+        .from('question_quality_reviews')
+        .upsert({
+          question_id: question.id,
+          review_status: question.review_status,
+          quality_score: question.quality_score,
+          quality_issues: question.quality_issues,
+          review_note: question.review_note,
+          reviewed_by: user.id,
+          reviewed_at: now,
+          updated_at: now,
+          source_verified: verification.source_verified,
+          answer_verified: verification.answer_verified,
+          fact_verified: verification.fact_verified,
+        }, { onConflict: 'question_id' })
+
+      if (saveError) throw saveError
+
+      setQuestions(current => current.map(item => item.id === question.id
+        ? {
+            ...item,
+            source_verified: verification.source_verified,
+            answer_verified: verification.answer_verified,
+            fact_verified: verification.fact_verified,
+            reviewed_by: user.id,
+            reviewed_at: now,
+          }
+        : item))
+      setMessage('Verification सुरक्षित हो गई। Question अभी Pending है।')
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification Save नहीं हुई।')
+      return false
+    } finally {
+      setReviewing(false)
+    }
+  }
+
   async function updateQuestionReview(
     questionIds: string[],
     reviewStatus: ReviewStatus,
@@ -1222,25 +1283,20 @@ export default function QuestionBankAdvanced({
 
     if (reviewing || loading || importing) return false
 
-    // Bulk Approval से Verification Bypass नहीं होने देंगे
-    if (reviewStatus === 'approved' && questionIds.length !== 1) {
-      setError(
-        'Bulk Approval बंद है। प्रत्येक Question को Preview में अलग से Verify करें।',
-      )
-      return false
-    }
-
-    // Approval के लिए तीनों Verification अनिवार्य हैं
+    // Approval में single Preview के unsaved flags या Bulk के persisted flags इस्तेमाल होंगे।
+    // हर Question के तीनों flags true होना अनिवार्य है।
     if (reviewStatus === 'approved') {
-      if (
-        !verification ||
-        !verification.source_verified ||
-        !verification.answer_verified ||
-        !verification.fact_verified
-      ) {
-        setError(
-          'Approve करने से पहले Source, Answer और Fact तीनों Verify करें।',
-        )
+      const selectedForApproval = questions.filter(question => questionIds.includes(question.id))
+      if (selectedForApproval.length !== questionIds.length) {
+        setError('कुछ Questions वर्तमान List में उपलब्ध नहीं हैं। Refresh करें।')
+        return false
+      }
+      const incomplete = selectedForApproval.filter(question => {
+        const flags = questionIds.length === 1 && verification ? verification : question
+        return !flags.source_verified || !flags.answer_verified || !flags.fact_verified
+      })
+      if (incomplete.length > 0) {
+        setError(`${incomplete.length} Question में Verification अधूरी है। पहले तीनों flags Save करें।`)
         return false
       }
     }
@@ -1297,33 +1353,23 @@ export default function QuestionBankAdvanced({
 
       const now = new Date().toISOString()
 
-      const reviewRows = selectedQuestions.map(question => ({
-        question_id: question.id,
-        review_status: reviewStatus,
-        quality_score: question.quality_score,
-        quality_issues: question.quality_issues,
-        review_note: reviewNote.trim() || null,
-        reviewed_by: user.id,
-        reviewed_at: now,
-        updated_at: now,
-
-        // Approval पर Admin की तीनों Confirmations Save होंगी
-        // Rejection पर मौजूदा Verification Status सुरक्षित रहेगा
-        source_verified:
-          reviewStatus === 'approved'
-            ? verification!.source_verified
-            : question.source_verified,
-
-        answer_verified:
-          reviewStatus === 'approved'
-            ? verification!.answer_verified
-            : question.answer_verified,
-
-        fact_verified:
-          reviewStatus === 'approved'
-            ? verification!.fact_verified
-            : question.fact_verified,
-      }))
+      const reviewRows = selectedQuestions.map(question => {
+        const flags = questionIds.length === 1 && verification ? verification : question
+        return {
+          question_id: question.id,
+          review_status: reviewStatus,
+          quality_score: question.quality_score,
+          quality_issues: question.quality_issues,
+          review_note: reviewNote.trim() || null,
+          reviewed_by: user.id,
+          reviewed_at: now,
+          updated_at: now,
+          // Bulk में पहले से database में Save किए गए flags ही उपयोग होंगे।
+          source_verified: reviewStatus === 'approved' ? flags.source_verified : question.source_verified,
+          answer_verified: reviewStatus === 'approved' ? flags.answer_verified : question.answer_verified,
+          fact_verified: reviewStatus === 'approved' ? flags.fact_verified : question.fact_verified,
+        }
+      })
 
       const { error: reviewError } = await supabase
         .from('question_quality_reviews')
@@ -1340,29 +1386,20 @@ export default function QuestionBankAdvanced({
       // पूरी Question List दोबारा Fetch करने के बजाय UI में उसी Row को Update करें।
       // इससे Approval के बाद अनावश्यक कई Database Queries नहीं चलेंगी।
       setQuestions(current =>
-        current.map(question =>
-          questionIds.includes(question.id)
-            ? {
-                ...question,
-                review_status: reviewStatus,
-                review_note: reviewNote.trim() || null,
-                reviewed_by: user.id,
-                reviewed_at: now,
-                source_verified:
-                  reviewStatus === 'approved'
-                    ? verification!.source_verified
-                    : question.source_verified,
-                answer_verified:
-                  reviewStatus === 'approved'
-                    ? verification!.answer_verified
-                    : question.answer_verified,
-                fact_verified:
-                  reviewStatus === 'approved'
-                    ? verification!.fact_verified
-                    : question.fact_verified,
-              }
-            : question,
-        ),
+        current.map(question => {
+          if (!questionIds.includes(question.id)) return question
+          const flags = questionIds.length === 1 && verification ? verification : question
+          return {
+            ...question,
+            review_status: reviewStatus,
+            review_note: reviewNote.trim() || null,
+            reviewed_by: user.id,
+            reviewed_at: now,
+            source_verified: reviewStatus === 'approved' ? flags.source_verified : question.source_verified,
+            answer_verified: reviewStatus === 'approved' ? flags.answer_verified : question.answer_verified,
+            fact_verified: reviewStatus === 'approved' ? flags.fact_verified : question.fact_verified,
+          }
+        }),
       )
       setSelectedIds([])
       onComplete()
@@ -1618,6 +1655,24 @@ export default function QuestionBankAdvanced({
     )
   }
 
+  function selectVerifiedReadyQuestions() {
+    const readyIds = filteredQuestions
+      .filter(question =>
+        question.review_status === 'pending' &&
+        question.source_verified &&
+        question.answer_verified &&
+        question.fact_verified,
+      )
+      .map(question => question.id)
+    setSelectedIds(readyIds)
+    if (readyIds.length === 0) {
+      setError('इस Filter में कोई ऐसा Pending Question नहीं है जिसकी तीनों Verification Save हों।')
+    } else {
+      setError('')
+      setMessage(`${readyIds.length} पूरी तरह Verified Pending Questions Select हुए।`)
+    }
+  }
+
   function toggleSelectAll() {
     // Select All केवल वर्तमान दिखाई दे रहे 20 Questions पर लागू होगा।
     const allSelected =
@@ -1650,6 +1705,14 @@ export default function QuestionBankAdvanced({
 
   const rejectedCount = questions.filter(
     item => item.review_status === 'rejected',
+  ).length
+
+  const verifiedReadyCount = questions.filter(item =>
+    item.review_status === 'pending' && item.source_verified && item.answer_verified && item.fact_verified,
+  ).length
+
+  const filteredVerifiedReadyCount = filteredQuestions.filter(item =>
+    item.review_status === 'pending' && item.source_verified && item.answer_verified && item.fact_verified,
   ).length
 
   const allFilteredSelected =
@@ -1856,6 +1919,10 @@ export default function QuestionBankAdvanced({
           <span><Ban size={16} /> Rejected</span>
           <strong>{rejectedCount}</strong>
         </div>
+        <div className="q-quality-card">
+          <span><Check size={16} /> Verified · Ready</span>
+          <strong>{verifiedReadyCount}</strong>
+        </div>
       </div>}
 
       {!reviewMode && (
@@ -2050,7 +2117,13 @@ export default function QuestionBankAdvanced({
         <span>{selectedIds.length} Selected</span>
         {reviewMode ? (
           <>
-            <small>Approval के लिए हर Question की अलग से तीनों Verification जरूरी हैं।</small>
+            <small>Bulk Approve केवल उन Questions पर होगा जिनके तीनों Verification flags पहले Save हैं।</small>
+            <button type="button" onClick={selectVerifiedReadyQuestions} disabled={loading || importing || reviewing || filteredVerifiedReadyCount === 0}>
+              Select Verified Ready ({filteredVerifiedReadyCount})
+            </button>
+            <button type="button" onClick={() => void updateQuestionReview(selectedIds, 'approved')} disabled={loading || importing || reviewing || selectedIds.length === 0}>
+              <Check size={15} /> Approve Verified ({selectedIds.length})
+            </button>
             <button type="button" onClick={() => void updateQuestionReview(selectedIds, 'rejected')} disabled={loading || importing || reviewing || selectedIds.length === 0}>
               <Ban size={15} /> Reject Selected
             </button>
@@ -2141,12 +2214,30 @@ export default function QuestionBankAdvanced({
             onComplete()
             setMessage('Question और चुना गया Approval Status सफलतापूर्वक Update हुआ।')
           }}
+          onNext={() => {
+            const currentIndex = filteredQuestions.findIndex(item => item.id === editQuestionId)
+            const nextQuestion = currentIndex >= 0
+              ? filteredQuestions[currentIndex + 1]
+              : undefined
+            if (nextQuestion) {
+              const nextPage = Math.floor(
+                filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE,
+              ) + 1
+              setCurrentPage(nextPage)
+              setEditQuestionId(nextQuestion.id)
+              setMessage('अगला Question Edit के लिए खुल गया है।')
+            } else {
+              setEditQuestionId(null)
+              setMessage('इस Filter में आगे कोई Question नहीं है।')
+            }
+          }}
         />
       )}
 
       {/* Full Question Preview */}
       {previewQuestion && (
         <QuestionPreview
+          key={previewQuestion.id}
           question={previewQuestion}
           onClose={() => setPreviewQuestion(null)}
           onReview={async (status, verification) => {
@@ -2155,13 +2246,28 @@ export default function QuestionBankAdvanced({
               status,
               verification,
             )
-
-            // केवल सफल Review पर ही Preview Modal बंद होगा।
-            if (success) {
-              setPreviewQuestion(null)
-            }
-
+            if (success) setPreviewQuestion(null)
             return success
+          }}
+          onSaveVerification={async (verification, goNext) => {
+            const success = await saveQuestionVerification(previewQuestion.id, verification)
+            if (!success) return false
+
+            if (goNext) {
+              const currentIndex = filteredQuestions.findIndex(item => item.id === previewQuestion.id)
+              const nextQuestion = filteredQuestions
+                .slice(currentIndex + 1)
+                .find(item => item.review_status === 'pending')
+              if (nextQuestion) {
+                const nextPage = Math.floor(filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE) + 1
+                setCurrentPage(nextPage)
+                setPreviewQuestion(nextQuestion)
+              } else {
+                setPreviewQuestion(null)
+                setMessage('इस Filter में आगे कोई Pending Question नहीं है।')
+              }
+            }
+            return true
           }}
         />
       )}

@@ -2550,6 +2550,12 @@ footer {
   font-weight: 600;
 }
 
+.q-preview-save {
+  color: var(--tk-primary);
+  background: var(--tk-border);
+  border: 1px solid var(--tk-border) !important;
+}
+
 .q-preview-approve {
   color: #ffffff;
   background: var(--tk-success);

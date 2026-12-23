@@ -120,6 +120,7 @@ export default function QuestionBankTable({
                 <th>Origin</th>
                 <th>Marks</th>
                 <th>Review</th>
+                {reviewMode && <th>Verification</th>}
                 <th>Status</th>
                 <th>{reviewMode ? 'Action' : 'Preview'}</th>
               </tr>
@@ -193,6 +194,19 @@ export default function QuestionBankTable({
                           : 'Rejected'}
                     </span>
                   </td>
+
+                  {reviewMode && (
+                    <td>
+                      <div className="q-table-verification" title="Source, Answer और Fact verification">
+                        <small className={question.source_verified ? 'is-verified' : 'is-unverified'}>S {question.source_verified ? '✓' : '–'}</small>
+                        <small className={question.answer_verified ? 'is-verified' : 'is-unverified'}>A {question.answer_verified ? '✓' : '–'}</small>
+                        <small className={question.fact_verified ? 'is-verified' : 'is-unverified'}>F {question.fact_verified ? '✓' : '–'}</small>
+                      </div>
+                      <small className="q-table-subtext">
+                        {question.source_verified && question.answer_verified && question.fact_verified ? 'Ready to approve' : 'Verification pending'}
+                      </small>
+                    </td>
+                  )}
 
                   <td>
                     <span

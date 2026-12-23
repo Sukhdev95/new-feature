@@ -97,3 +97,29 @@
   top: 0;
   z-index: 2;
 }
+/* Compact verification indicators in the Admin Review Queue */
+.q-table-verification {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.q-table-verification small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 3px 5px;
+  border: 1px solid var(--admin-border, #cbd5e1);
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.q-table-verification .is-verified {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.10);
+}
+.q-table-verification .is-unverified {
+  color: var(--admin-text-muted, #64748b);
+  background: var(--admin-surface-raised, #f8fafc);
+}

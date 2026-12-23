@@ -16,13 +16,13 @@ type FormValue = {
   source_name: string; source_title: string; source_url: string; source_page: string
   marks: string; negative_marks: string; correct_option: string
 }
-type Props = { questionId: string; onClose: () => void; onSaved: () => void }
+type Props = { questionId: string; onClose: () => void; onSaved: () => void; onNext?: () => void }
 
 const fieldStyle = { width: '100%', boxSizing: 'border-box' as const, padding: '10px 12px', border: '1px solid var(--admin-input-border)', borderRadius: '8px', fontSize: '14px', background: 'var(--admin-surface-raised)', color: 'var(--admin-text)' }
 const labelStyle = { display: 'grid', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--admin-label)' }
 const sectionStyle = { border: '1px solid var(--admin-border)', borderRadius: '10px', padding: '16px', marginBottom: '14px' }
 
-export default function EditQuestionForm({ questionId, onClose, onSaved }: Props) {
+export default function EditQuestionForm({ questionId, onClose, onSaved, onNext }: Props) {
   const [form, setForm] = useState<FormValue>({
     subject_id: '', topic_id: '', question_hi: '', question_en: '',
     explanation_hi: '', explanation_en: '', question_origin: 'practice',
@@ -127,6 +127,8 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    const shouldGoNext = submitter?.value === 'save-next'
     event.preventDefault()
     if (saving) return
     setError('')
@@ -264,28 +266,51 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       }, { onConflict: 'question_id' })
       if (sourceError) throw sourceError
 
-      // Select All Verification से तीनों विकल्प चुने होने पर Question अपने-आप Approved होगा।
+      // पहले verification flags को Pending status में अलग से persist करें।
+      // Database trigger जानबूझकर उसी UPDATE में flags + approved status स्वीकार नहीं करता।
       const isApproved = allVerified
       const { data: authData, error: authError } = await supabase.auth.getUser()
       if (authError) throw authError
       if (isApproved && !authData.user) {
         throw new Error('Approval के लिए Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
       }
+
       const reviewNow = new Date().toISOString()
-      const { error: reviewError } = await supabase.from('question_quality_reviews').upsert({
+      const reviewPayload = {
         question_id: questionId,
-        review_status: isApproved ? 'approved' : 'pending',
+        review_status: 'pending' as const,
         quality_score: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? 90 : 100,
         quality_issues: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? ['Explanation उपलब्ध नहीं है।'] : [],
-        review_note: isApproved ? 'Approved from Edit Question after all verifications.' : 'Saved from Edit Question; pending review.',
-        reviewed_by: isApproved ? authData.user!.id : null,
-        reviewed_at: isApproved ? reviewNow : null,
+        review_note: isApproved
+          ? 'Verification flags saved from Edit Question; approval follows in a separate update.'
+          : 'Saved from Edit Question; pending review.',
+        reviewed_by: null,
+        reviewed_at: null,
         source_verified: verification.source,
         answer_verified: verification.answer,
         fact_verified: verification.fact,
         updated_at: reviewNow,
-      }, { onConflict: 'question_id' })
-      if (reviewError) throw reviewError
+      }
+
+      const { error: reviewSaveError } = await supabase
+        .from('question_quality_reviews')
+        .upsert(reviewPayload, { onConflict: 'question_id' })
+      if (reviewSaveError) throw reviewSaveError
+
+      // अब पुराने row में तीनों flags पहले से TRUE हैं; अलग UPDATE approval trigger पास करेगा।
+      if (isApproved) {
+        const { error: approveError } = await supabase
+          .from('question_quality_reviews')
+          .update({
+            review_status: 'approved',
+            review_note: 'Approved from Edit Question after all verifications were saved.',
+            reviewed_by: authData.user!.id,
+            reviewed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('question_id', questionId)
+        if (approveError) throw approveError
+      }
 
       // केवल वास्तविक Question Content बदलने पर जुड़े Published Tests को Draft करें।
       if (contentChanged) {
@@ -325,9 +350,46 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
       }
 
       onSaved()
-      onClose()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Question Update नहीं हुआ।')
+      if (shouldGoNext && onNext) {
+        onNext()
+      } else {
+        onClose()
+      }
+    } catch (err: unknown) {
+      // Supabase/PostgREST errors हमेशा Error instance नहीं होते।
+      // असली message, details और hint दिखाएँ ताकि Update failure diagnose हो सके।
+      console.error('Question Update failed:', err)
+
+      const errorRecord =
+        typeof err === 'object' && err !== null
+          ? (err as Record<string, unknown>)
+          : null
+
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : typeof errorRecord?.message === 'string'
+            ? errorRecord.message
+            : typeof errorRecord?.details === 'string'
+              ? errorRecord.details
+              : typeof err === 'string'
+                ? err
+                : 'Question Update नहीं हुआ। Browser Console में पूरा error देखें।'
+
+      const errorDetails =
+        errorRecord && typeof errorRecord.details === 'string'
+          ? ` Details: ${errorRecord.details}`
+          : ''
+      const errorHint =
+        errorRecord && typeof errorRecord.hint === 'string'
+          ? ` Hint: ${errorRecord.hint}`
+          : ''
+      const errorCode =
+        errorRecord && typeof errorRecord.code === 'string'
+          ? ` (Code: ${errorRecord.code})`
+          : ''
+
+      setError(`${errorMessage}${errorCode}${errorDetails}${errorHint}`)
     } finally {
       setSaving(false)
     }
@@ -571,7 +633,25 @@ export default function EditQuestionForm({ questionId, onClose, onSaved }: Props
               }}
             >
               <button type="button" className="q-advanced-btn" onClick={onClose} disabled={saving}>Cancel</button>
-              <button type="submit" className="q-advanced-btn q-import-btn" disabled={saving}><Save size={16} /> {saving ? 'Saving...' : 'Update Question'}</button>
+              <button
+                type="submit"
+                name="edit-action"
+                value="save"
+                className="q-advanced-btn"
+                disabled={saving}
+              >
+                <Save size={16} /> {saving ? 'Saving...' : 'Update Question'}
+              </button>
+              <button
+                type="submit"
+                name="edit-action"
+                value="save-next"
+                className="q-advanced-btn q-import-btn"
+                disabled={saving || !onNext}
+                title="वर्तमान Question Save करके Filter में अगला Question खोलें"
+              >
+                <Save size={16} /> {saving ? 'Saving...' : 'Save & Next'}
+              </button>
             </div>
           </form>
         )}
