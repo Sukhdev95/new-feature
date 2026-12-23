@@ -1,5 +1,3 @@
-New-Item -ItemType Directory -Force -Path "supabase\migrations" | Out-Null
-@'
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.question_reports (
@@ -266,6 +264,3 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_resumable_test_attempt() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_resumable_test_attempt() TO authenticated;
-
-COMMIT;
-'@ | Set-Content "supabase\migrations\010_new_features.sql" -Encoding UTF8

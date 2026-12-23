@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash. Use the same fixed brand background in both modes. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.SplashScreen">
+        <item name="android:windowSplashScreenBackground">#FBF7F3</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/testkosh_splash_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FBF7F3</item>
+        <item name="android:windowBackground">#FBF7F3</item>
+        <item name="android:statusBarColor">#FBF7F3</item>
+        <item name="android:navigationBarColor">#FBF7F3</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="postSplashScreenTheme">@style/NormalTheme</item>
+    </style>
+</resources>
