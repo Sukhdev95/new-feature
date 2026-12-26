@@ -12,6 +12,7 @@ import {
   Ban,
   Clock,
   Plus,
+  ShieldAlert,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import ManualQuestionForm from './ManualQuestionForm'
@@ -2374,35 +2375,6 @@ export default function QuestionBankAdvanced({
           key={previewQuestion.id}
           question={previewQuestion}
           onClose={() => setPreviewQuestion(null)}
-          onReview={async (status, verification) => {
-            const success = await updateQuestionReview(
-              [previewQuestion.id],
-              status,
-              verification,
-            )
-            if (success) setPreviewQuestion(null)
-            return success
-          }}
-          onSaveVerification={async (verification, goNext) => {
-            const success = await saveQuestionVerification(previewQuestion.id, verification)
-            if (!success) return false
-
-            if (goNext) {
-              const currentIndex = filteredQuestions.findIndex(item => item.id === previewQuestion.id)
-              const nextQuestion = filteredQuestions
-                .slice(currentIndex + 1)
-                .find(item => item.review_status === 'pending')
-              if (nextQuestion) {
-                const nextPage = Math.floor(filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE) + 1
-                setCurrentPage(nextPage)
-                setPreviewQuestion(nextQuestion)
-              } else {
-                setPreviewQuestion(null)
-                setMessage('इस Filter में आगे कोई Pending Question नहीं है।')
-              }
-            }
-            return true
-          }}
         />
       )}
 
