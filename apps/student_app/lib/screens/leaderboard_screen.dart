@@ -219,14 +219,27 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         )
         .eq('status', 'submitted');
 
+    if (_leaderboardScope == 'subject' || _leaderboardScope == 'exam') {
+      var testsQuery = _supabase.from('tests').select('id').eq('is_published', true);
+      if (_leaderboardScope == 'subject' && _selectedSubjectId != null) {
+        testsQuery = testsQuery.eq('subject_id', _selectedSubjectId!);
+      }
+      if (_leaderboardScope == 'exam' && _selectedExamName != null) {
+        testsQuery = testsQuery.eq('original_exam_name', _selectedExamName!);
+      }
+      final testRows = await testsQuery;
+      final ids = (testRows as List).map((row) => (row as Map)['id'].toString()).toList();
+      if (ids.isEmpty) return [];
+      query = query.inFilter('test_id', ids);
+    }
     if (_selectedTestId != null && _selectedTestId!.isNotEmpty) {
       query = query.eq('test_id', _selectedTestId!);
     }
     if (cutoff != null) {
-      query = query.gte('created_at', cutoff.toIso8601String());
+      query = query.gte('submitted_at', cutoff.toIso8601String());
     }
 
-    final attemptRows = await query.order('created_at', ascending: false);
+    final attemptRows = await query.order('submitted_at', ascending: false);
     final attempts = (attemptRows as List)
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
@@ -266,70 +279,59 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final List<_LeaderboardEntry> results = [];
 
     attemptsByUser.forEach((uid, userAttempts) {
-      double obtainedSum = 0;
-      double totalMarksSum = 0;
-      int attemptedSum = 0;
-      int correctSum = 0;
-      int wrongSum = 0;
-      int timeSum = 0;
-
-      if (_selectedTestId != null && _selectedTestId!.isNotEmpty) {
-        userAttempts.sort((a, b) {
-          final marksCmp = ((b['obtained_marks'] as num?)?.toDouble() ?? 0)
-              .compareTo((a['obtained_marks'] as num?)?.toDouble() ?? 0);
-          if (marksCmp != 0) return marksCmp;
-          return ((a['time_taken_seconds'] as num?)?.toInt() ?? 999999)
-              .compareTo((b['time_taken_seconds'] as num?)?.toInt() ?? 999999);
-        });
-        final best = userAttempts.first;
-        obtainedSum = (best['obtained_marks'] as num?)?.toDouble() ?? 0;
-        totalMarksSum = (best['total_marks'] as num?)?.toDouble() ?? 0;
-        attemptedSum = (best['attempted_questions'] as num?)?.toInt() ?? 0;
-        correctSum = (best['correct_answers'] as num?)?.toInt() ?? 0;
-        wrongSum = (best['wrong_answers'] as num?)?.toInt() ?? 0;
-        timeSum = (best['time_taken_seconds'] as num?)?.toInt() ?? 0;
-      } else {
-        for (final att in userAttempts) {
-          obtainedSum += (att['obtained_marks'] as num?)?.toDouble() ?? 0;
-          totalMarksSum += (att['total_marks'] as num?)?.toDouble() ?? 0;
-          attemptedSum += (att['attempted_questions'] as num?)?.toInt() ?? 0;
-          correctSum += (att['correct_answers'] as num?)?.toInt() ?? 0;
-          wrongSum += (att['wrong_answers'] as num?)?.toInt() ?? 0;
-          timeSum += (att['time_taken_seconds'] as num?)?.toInt() ?? 0;
+      // Keep only the best normalized attempt per test (retakes do not inflate totals).
+      final bestByTest = <String, Map<String, dynamic>>{};
+      for (final attempt in userAttempts) {
+        final testId = attempt['test_id']?.toString() ?? '';
+        if (testId.isEmpty) continue;
+        final currentBest = bestByTest[testId];
+        final pct = _attemptPercentage(attempt);
+        final oldPct = currentBest == null ? -1.0 : _attemptPercentage(currentBest);
+        final seconds = (attempt['time_taken_seconds'] as num?)?.toInt() ?? 999999;
+        final oldSeconds = (currentBest?['time_taken_seconds'] as num?)?.toInt() ?? 999999;
+        if (currentBest == null || pct > oldPct || (pct == oldPct && seconds < oldSeconds)) {
+          bestByTest[testId] = attempt;
         }
       }
-
-      final accuracy =
-          attemptedSum > 0 ? (correctSum / attemptedSum) * 100.0 : 0.0;
-      final scorePct =
-          totalMarksSum > 0 ? (obtainedSum / totalMarksSum) * 100.0 : 0.0;
-
+      final bestAttempts = bestByTest.values.toList();
+      if (bestAttempts.isEmpty) return;
+      double percentageSum = 0;
+      int attemptedSum = 0, correctSum = 0, wrongSum = 0, timeSum = 0;
+      for (final best in bestAttempts) {
+        percentageSum += _attemptPercentage(best);
+        attemptedSum += (best['attempted_questions'] as num?)?.toInt() ?? 0;
+        correctSum += (best['correct_answers'] as num?)?.toInt() ?? 0;
+        wrongSum += (best['wrong_answers'] as num?)?.toInt() ?? 0;
+        timeSum += (best['time_taken_seconds'] as num?)?.toInt() ?? 0;
+      }
+      final scorePct = percentageSum / bestAttempts.length;
+      final accuracy = attemptedSum > 0 ? (correctSum / attemptedSum) * 100.0 : 0.0;
       final rawName = userNames[uid];
-      final fallbackLabel = uid == currentUser.id
-          ? 'You'
-          : 'Aspirant #${uid.substring(0, uid.length >= 4 ? 4 : uid.length).toUpperCase()}';
-
-      results.add(
-        _LeaderboardEntry(
-          userId: uid,
-          fullName: (rawName != null && rawName.isNotEmpty)
-              ? rawName
-              : fallbackLabel,
-          testsCount: userAttempts.length,
-          obtainedMarks: obtainedSum,
-          totalMarks: totalMarksSum,
-          correctAnswers: correctSum,
-          wrongAnswers: wrongSum,
-          attemptedQuestions: attemptedSum,
-          accuracy: accuracy,
-          scorePercentage: scorePct,
-          timeTakenSeconds: timeSum,
-          isCurrentUser: uid == currentUser.id,
-        ),
-      );
+      final fallbackLabel = uid == currentUser.id ? 'You' :
+          'Aspirant #${uid.substring(0, uid.length >= 4 ? 4 : uid.length).toUpperCase()}';
+      results.add(_LeaderboardEntry(
+        userId: uid,
+        fullName: (rawName != null && rawName.isNotEmpty) ? rawName : fallbackLabel,
+        testsCount: bestAttempts.length,
+        obtainedMarks: scorePct,
+        totalMarks: 100,
+        correctAnswers: correctSum,
+        wrongAnswers: wrongSum,
+        attemptedQuestions: attemptedSum,
+        accuracy: accuracy,
+        scorePercentage: scorePct,
+        timeTakenSeconds: timeSum,
+        isCurrentUser: uid == currentUser.id,
+      ));
     });
 
     return results;
+  }
+
+  double _attemptPercentage(Map<String, dynamic> attempt) {
+    final obtained = (attempt['obtained_marks'] as num?)?.toDouble() ?? 0;
+    final total = (attempt['total_marks'] as num?)?.toDouble() ?? 0;
+    return total > 0 ? (obtained / total) * 100 : 0;
   }
 
   void _sortAndAssignRanks(List<_LeaderboardEntry> list) {
@@ -337,9 +339,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       if (_rankingMetric == 'accuracy') {
         final accCmp = b.accuracy.compareTo(a.accuracy);
         if (accCmp != 0) return accCmp;
-        return b.obtainedMarks.compareTo(a.obtainedMarks);
+        return b.scorePercentage.compareTo(a.scorePercentage);
       } else {
-        final marksCmp = b.obtainedMarks.compareTo(a.obtainedMarks);
+        final marksCmp = b.scorePercentage.compareTo(a.scorePercentage);
         if (marksCmp != 0) return marksCmp;
         final accCmp = b.accuracy.compareTo(a.accuracy);
         if (accCmp != 0) return accCmp;
