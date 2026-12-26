@@ -272,11 +272,12 @@ Deno.serve(async (req: Request) => {
 
       // केवल Active Admin को Manual Push की अनुमति
       const { data: admin, error: adminError } = await supabase
-        .from("admin_users")
-        .select("user_id, is_active")
-        .eq("user_id", userData.user.id)
-        .eq("is_active", true)
-        .maybeSingle();
+      .from("admin_users")
+      .select("user_id, is_active, role")
+      .eq("user_id", userData.user.id)
+      .eq("is_active", true)
+      .eq("role", "admin")
+      .maybeSingle();
 
       if (adminError) {
         console.error("Admin Permission Query Error:", adminError);
