@@ -779,20 +779,8 @@ export default function QuestionBankAdvanced({
           return
         }
 
-        // प्रत्येक वास्तविक Question का Source अनिवार्य है
-        if (
-          !item.source_name?.trim() ||
-          !item.source_title?.trim() ||
-          !item.source_url?.trim()
-        ) {
-          validationErrors.push({
-            row: rowNumber,
-            message: 'Source Name, Source Title और Source URL अनिवार्य हैं।',
-          })
-          return
-        }
-
-        if (!isValidHttpUrl(item.source_url)) {
+        // Source Details वैकल्पिक हैं; URL दिया हो तभी validate करें।
+        if (item.source_url?.trim() && !isValidHttpUrl(item.source_url)) {
           validationErrors.push({
             row: rowNumber,
             message: 'Source URL सही HTTP या HTTPS Link होना चाहिए।',
@@ -986,18 +974,18 @@ export default function QuestionBankAdvanced({
             if (mappingError) throw mappingError
           }
 
-          // Source Metadata Admin-only Table में Save करें
-          const { error: sourceError } = await supabase
-            .from('question_sources')
-            .insert({
+          // Source Metadata वैकल्पिक है; details मिलने पर ही save करें।
+          const hasSourceDetails = Boolean(item.source_name?.trim() || item.source_title?.trim() || item.source_url?.trim() || item.source_page?.trim())
+          if (hasSourceDetails) {
+            const { error: sourceError } = await supabase.from('question_sources').insert({
               question_id: question.id,
               source_name: item.source_name.trim(),
               source_title: item.source_title.trim(),
               source_url: item.source_url.trim(),
               source_page: item.source_page.trim() || null,
             })
-
-          if (sourceError) throw sourceError
+            if (sourceError) throw sourceError
+          }
 
           // चारों Options तैयार करें
           const optionDefinitions = [
@@ -1943,7 +1931,7 @@ export default function QuestionBankAdvanced({
                 </button>
               </div>
               <p>
-                {categoryFolderName ? `${categoryFolderName} Folder में CSV Upload करें। Questions अपने-आप इसी चुने हुए Test से जुड़ेंगे; दूसरी Categories के Questions यहाँ नहीं दिखेंगे।` : 'CSV Template Download करें और Source Verification के साथ Questions Upload करें।'}
+                {categoryFolderName ? `${categoryFolderName} Folder में CSV Upload करें। Questions अपने-आप इसी चुने हुए Test से जुड़ेंगे; दूसरी Categories के Questions यहाँ नहीं दिखेंगे।` : 'CSV Template Download करें और जरूरी Question Details भरकर Questions Upload करें।'}
               </p>
             </div>
 
