@@ -479,8 +479,10 @@ class _ResultScreenState extends State<ResultScreen> {
                           hi: 'टेस्ट पूरा हुआ!',
                           en: 'Test Completed!',
                         ),
-                        style: const TextStyle(
-                          color: tk.textPrimary,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textPrimary
+                              : Colors.white,
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
@@ -491,8 +493,10 @@ class _ResultScreenState extends State<ResultScreen> {
                           hi: 'टेस्ट पूरा करने के लिए बधाई',
                           en: 'Congratulations on completing the test',
                         ),
-                        style: const TextStyle(
-                          color: tk.textSecondary,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textSecondary
+                              : Colors.white70,
                           fontSize: 12,
                         ),
                       ),
@@ -500,8 +504,10 @@ class _ResultScreenState extends State<ResultScreen> {
                       Text(
                         displayTitle,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: tk.textPrimary,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textPrimary
+                              : Colors.white,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -525,8 +531,10 @@ class _ResultScreenState extends State<ResultScreen> {
                               result['test_type'].toString(),
                               language,
                             ),
-                            style: const TextStyle(
-                              color: tk.textPrimary,
+                            style: TextStyle(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? tk.textPrimary
+                                  : Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.6,
