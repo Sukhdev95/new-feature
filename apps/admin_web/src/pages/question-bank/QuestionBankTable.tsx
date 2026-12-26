@@ -4,6 +4,7 @@ import type { Question } from './questionBank.types'
 
 type Props = {
   questions: Question[]
+  questionNumberOffset: number
   loading: boolean
   reviewMode: boolean
   reviewFilter: 'all' | 'pending' | 'approved' | 'rejected'
@@ -22,7 +23,7 @@ type Props = {
 }
 
 export default function QuestionBankTable({
-  questions, loading, reviewMode, reviewFilter, search, allFilteredSelected,
+  questions, questionNumberOffset, loading, reviewMode, reviewFilter, search, allFilteredSelected,
   selectedIds, importing, reviewing, reviewSubjectNameMap, reviewTopicNameMap,
   onToggleSelectAll, onToggleSelection, onClearSearch, onEdit, onPreview,
 }: Props) {
@@ -138,7 +139,7 @@ export default function QuestionBankTable({
                     />
                   </td>
 
-                  <td>{index + 1}</td>
+                  <td>{questionNumberOffset + index + 1}</td>
 
                   <td>
                     <div className="q-question-cell">
