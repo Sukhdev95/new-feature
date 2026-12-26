@@ -662,14 +662,18 @@ class _HomeScreenState extends State<HomeScreen> {
             style: TextStyle(color: context.tk.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: 14),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 2.45,
-            children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // बहुत संकरी स्क्रीन पर एक कॉलम रखें; पर्याप्त जगह पर दो कॉलम।
+              final columnCount = constraints.maxWidth < 320 ? 1 : 2;
+              return GridView.count(
+                crossAxisCount: columnCount,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: columnCount == 1 ? 4.4 : 2.0,
+                children: [
               _quickAccessTile(
                 icon: Icons.history_edu_rounded,
                 title: language.text(hi: 'PYQ', en: 'PYQ'),
@@ -740,7 +744,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
