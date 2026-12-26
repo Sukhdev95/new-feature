@@ -50,7 +50,7 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
       setLoading(true)
       setError('')
       try {
-        const [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult, reviewResult] = await Promise.all([
+        const [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult] = await Promise.all([
           supabase.from('subjects').select('id,name').order('sort_order'),
           supabase.from('topics').select('id,subject_id,name').order('sort_order'),
           supabase.from('questions').select('id,subject_id,topic_id,question_text_hi,question_text_en,question_text,question_origin,original_exam_name,original_exam_year,marks,negative_marks,question_media,question_image_url').eq('id', questionId).single(),
@@ -58,9 +58,8 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
           supabase.from('question_answers').select('correct_option_id').eq('question_id', questionId).limit(1),
           supabase.from('question_explanations').select('explanation_text,explanation_text_hi,explanation_text_en').eq('question_id', questionId).limit(1),
           supabase.from('question_sources').select('source_name,source_title,source_url,source_page').eq('question_id', questionId).limit(1),
-          supabase.from('question_quality_reviews').select('review_status,source_verified,answer_verified,fact_verified').eq('question_id', questionId).maybeSingle(),
         ])
-        const failure = [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult, reviewResult].find(result => result.error)
+        const failure = [subjectsResult, topicsResult, questionResult, optionsResult, answerResult, explanationResult, sourceResult].find(result => result.error)
         if (failure?.error) throw failure.error
         if (!active) return
         const q = questionResult.data
@@ -78,7 +77,6 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
         // .single() के बावजूद TypeScript Data को null मान सकता है; आगे बढ़ने से पहले जाँचें।
         const source = sourceResult.data?.[0]
         const explanation = explanationResult.data?.[0]
-        const review = reviewResult.data
         const optionRows = optionsResult.data || []
         if (optionRows.length !== 4) throw new Error('इस Question के चार Options उपलब्ध नहीं हैं। पहले Data ठीक करें।')
         const correctId = answerResult.data?.[0]?.correct_option_id
