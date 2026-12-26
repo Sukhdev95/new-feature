@@ -31,9 +31,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   String _timeframe = 'all'; // 'weekly' | 'monthly' | 'all'
   String _rankingMetric = 'marks'; // 'marks' | 'accuracy'
   String? _selectedTestId;
+  String _leaderboardScope = 'overall';
+  String? _selectedSubjectId;
+  String? _selectedExamName;
   String _searchQuery = '';
 
   List<Map<String, dynamic>> _availableTests = [];
+  List<Map<String, dynamic>> _availableSubjects = [];
+  List<String> _availableExamNames = [];
   List<_LeaderboardEntry> _entries = [];
 
   Color get navy => context.tk.primary;
@@ -55,8 +60,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   Future<void> _loadInitialData() async {
     await Future.wait([
       _loadPublishedTests(),
-      _loadLeaderboard(),
+      _loadFilterOptions(),
     ]);
+    await _loadLeaderboard();
   }
 
   Future<void> _loadPublishedTests() async {
@@ -104,6 +110,37 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     }
   }
 
+  Future<void> _loadFilterOptions() async {
+    try {
+      final subjects = await _supabase.from('subjects')
+          .select('id, name, name_hi, name_en').eq('is_active', true)
+          .order('sort_order').limit(200);
+      final exams = await _supabase.from('tests')
+          .select('original_exam_name').eq('is_published', true)
+          .not('original_exam_name', 'is', null).limit(500);
+      final names = <String>{};
+      for (final row in exams as List) {
+        final name = (row as Map)['original_exam_name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) names.add(name);
+      }
+      if (!mounted) return;
+      setState(() {
+        _availableSubjects = (subjects as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _availableExamNames = names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      });
+    } catch (error) {
+      debugPrint('LEADERBOARD FILTER OPTIONS ERROR: $error');
+    }
+  }
+
+  String _localizedSubjectName(Map<String, dynamic> subject, LanguageService language) {
+    final hi = subject['name_hi']?.toString().trim() ?? '';
+    final en = subject['name_en']?.toString().trim() ?? '';
+    final fallback = subject['name']?.toString().trim() ?? '';
+    return language.isHindi ? (hi.isNotEmpty ? hi : (fallback.isNotEmpty ? fallback : en))
+        : (en.isNotEmpty ? en : (fallback.isNotEmpty ? fallback : hi));
+  }
+
   Future<void> _loadLeaderboard() async {
     if (mounted) {
       setState(() {
@@ -123,10 +160,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       // 1. Pehle Supabase RPC 'get_student_leaderboard' try karein
       try {
         final rpcResponse = await _supabase.rpc(
-          'get_student_leaderboard',
+          'get_student_leaderboard_v2',
           params: {
             'p_timeframe': _timeframe,
             'p_test_id': _selectedTestId,
+            'p_subject_id': _leaderboardScope == 'subject' ? _selectedSubjectId : null,
+            'p_exam_name': _leaderboardScope == 'exam' ? _selectedExamName : null,
           },
         );
 
