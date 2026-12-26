@@ -1502,8 +1502,10 @@ export default function QuestionBankAdvanced({
       return
     }
 
-    setBulkMarksInput('1')
-    setBulkNegativeInput('0')
+    // पहले चुने गए Question के वर्तमान Marks को नए Update का Default रखें।
+    const firstSelectedQuestion = questions.find(question => selectedIds.includes(question.id))
+    setBulkMarksInput(String(firstSelectedQuestion?.marks ?? 1))
+    setBulkNegativeInput(String(firstSelectedQuestion?.negative_marks ?? 0))
     setBulkMarksError('')
     setShowBulkMarksModal(true)
   }
@@ -2476,7 +2478,7 @@ export default function QuestionBankAdvanced({
                   ))}
                 {selectedIds.length > 12 && <small>और {selectedIds.length - 12} Questions…</small>}
               </div>
-              <small style={{ display: 'block', marginTop: 6 }}>Update करने पर सभी चुने गए Questions के लिए नीचे दिए गए नए Marks लागू होंगे। Default: 1 Mark, 0 Negative Mark.</small>
+              <small style={{ display: 'block', marginTop: 6 }}>नीचे Default में पहले चुने गए Question के वर्तमान Marks दिखेंगे। Update करने पर यही Marks सभी चुने गए Questions पर लागू होंगे।</small>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
