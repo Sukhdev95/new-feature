@@ -1196,68 +1196,6 @@ export default function QuestionBankAdvanced({
   // Admin Review: Verified Approve / Reject
   // ---------------------------------------------------
 
-  // Review सफल होने पर true और असफल होने पर false Return होगा।
-  // Verification को Approval से अलग Save करें। इससे Question Pending ही रहता है।
-  async function saveQuestionVerification(
-    questionId: string,
-    verification: ReviewVerification,
-  ): Promise<boolean> {
-    if (reviewing || loading || importing) return false
-
-    const question = questions.find(item => item.id === questionId)
-    if (!question) {
-      setError('Question वर्तमान List में उपलब्ध नहीं है। Refresh करें।')
-      return false
-    }
-
-    setReviewing(true)
-    setError('')
-    setMessage('')
-
-    try {
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      if (userError) throw userError
-      if (!user) throw new Error('Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
-
-      const now = new Date().toISOString()
-      const { error: saveError } = await supabase
-        .from('question_quality_reviews')
-        .upsert({
-          question_id: question.id,
-          review_status: question.review_status,
-          quality_score: question.quality_score,
-          quality_issues: question.quality_issues,
-          review_note: question.review_note,
-          reviewed_by: user.id,
-          reviewed_at: now,
-          updated_at: now,
-          source_verified: verification.source_verified,
-          answer_verified: verification.answer_verified,
-          fact_verified: verification.fact_verified,
-        }, { onConflict: 'question_id' })
-
-      if (saveError) throw saveError
-
-      setQuestions(current => current.map(item => item.id === question.id
-        ? {
-            ...item,
-            source_verified: verification.source_verified,
-            answer_verified: verification.answer_verified,
-            fact_verified: verification.fact_verified,
-            reviewed_by: user.id,
-            reviewed_at: now,
-          }
-        : item))
-      setMessage('Verification सुरक्षित हो गई। Question अभी Pending है।')
-      return true
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification Save नहीं हुई।')
-      return false
-    } finally {
-      setReviewing(false)
-    }
-  }
-
   // एक बार में अधिकतम 10 Questions की completeness validation और automatic approval।
   async function autoVerifySelectedQuestions() {
     if (selectedIds.length === 0) {
