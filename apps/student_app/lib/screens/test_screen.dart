@@ -1675,7 +1675,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [this.context.tk.primary, this.context.tk.primary],
+                      colors: Theme.of(context).brightness == Brightness.dark
+                          ? [this.context.tk.surfaceSoft, this.context.tk.surface]
+                          : [this.context.tk.primary, this.context.tk.primary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -1688,7 +1690,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           Expanded(
                             child: Text(
                               'Question ${currentIndex + 1} of ${questions.length}',
-                              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                              style: TextStyle(color: this.context.tk.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                           ),
                           Container(
@@ -1700,12 +1702,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                             child: Row(
                               children: [
                                 Icon(Icons.timer_rounded, size: 17,
-                                  color: remainingSeconds <= 300 ? this.context.tk.error : Colors.white),
+                                  color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.textPrimary),
                                 const SizedBox(width: 6),
                                 Text(
                                   formatTime(remainingSeconds),
                                   style: TextStyle(
-                                    color: remainingSeconds <= 300 ? this.context.tk.error : Colors.white,
+                                    color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.textPrimary,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -1718,9 +1720,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       Row(
                         children: [
                           Expanded(child: Text('Total Marks: ${widget.totalMarks}',
-                            style: TextStyle(color: Colors.white70, fontSize: 12))),
+                            style: TextStyle(color: this.context.tk.textSecondary, fontSize: 12))),
                           Text('Answered: ${selectedAnswers.length}/${questions.length}',
-                            style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                            style: TextStyle(color: this.context.tk.textPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
                         ],
                       ),
                       const SizedBox(height: 9),
@@ -1730,7 +1732,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           value: (currentIndex + 1) / questions.length,
                           minHeight: 7,
                           color: this.context.tk.accent,
-                          backgroundColor: Colors.white24,
+                          backgroundColor: this.context.tk.border,
                         ),
                       ),
                     ],
@@ -1996,7 +1998,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               : () => showSubmitConfirmation(questions),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: this.context.tk.accent,
-                            foregroundColor: Colors.white,
+                            foregroundColor: this.context.tk.onPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
                           ),
                           child: isSubmitting
@@ -2023,7 +2025,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               : () => nextQuestion(questions.length),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: this.context.tk.primary,
-                            foregroundColor: Colors.white,
+                            foregroundColor: this.context.tk.onPrimary,
                             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                           ),
                           child: const FittedBox(
