@@ -55,9 +55,9 @@ export default function QuestionBankAdvanced({
 
   const [questions, setQuestions] = useState<Question[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  // Question Management में एक बार में केवल 20 Questions दिखाएँ।
+  // Question List में 20 / 50 / 100 या सभी Questions दिखाने का विकल्प।
   const [currentPage, setCurrentPage] = useState(1)
-  const QUESTIONS_PER_PAGE = 20
+  const [questionsPerPage, setQuestionsPerPage] = useState<number>(20)
 
   const [search, setSearch] = useState('')
   // Global Review Mode में शुरुआत Pending Questions से होगी
@@ -1692,11 +1692,14 @@ export default function QuestionBankAdvanced({
     return () => { active = false }
   }, [search, reviewFilter, originFilter, reviewSubjectId, reviewTopicId, testId, selectedBankTestId])
 
-  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / QUESTIONS_PER_PAGE))
+  const effectivePageSize = questionsPerPage === 0
+    ? Math.max(filteredQuestions.length, 1)
+    : questionsPerPage
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / effectivePageSize))
   const safeCurrentPage = Math.min(currentPage, totalPages)
   const pageQuestions = filteredQuestions.slice(
-    (safeCurrentPage - 1) * QUESTIONS_PER_PAGE,
-    safeCurrentPage * QUESTIONS_PER_PAGE,
+    (safeCurrentPage - 1) * effectivePageSize,
+    safeCurrentPage * effectivePageSize,
   )
 
   const reviewSubjectNameMap = useMemo(
@@ -2232,9 +2235,26 @@ export default function QuestionBankAdvanced({
         <span>
           {filteredQuestions.length === 0
             ? '0 Questions'
-            : `${(safeCurrentPage - 1) * QUESTIONS_PER_PAGE + 1}–${Math.min(safeCurrentPage * QUESTIONS_PER_PAGE, filteredQuestions.length)} of ${filteredQuestions.length} Questions`}
+            : `${(safeCurrentPage - 1) * effectivePageSize + 1}–${Math.min(safeCurrentPage * effectivePageSize, filteredQuestions.length)} of ${filteredQuestions.length} Questions`}
         </span>
         <div className="q-question-pagination-actions">
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Show
+            <select
+              value={questionsPerPage}
+              onChange={event => {
+                setQuestionsPerPage(Number(event.target.value))
+                setCurrentPage(1)
+              }}
+              aria-label="Questions per page"
+              style={{ padding: '7px 9px', borderRadius: 8, border: '1px solid var(--admin-input-border, #cbd5e1)', background: 'var(--admin-input-bg, var(--admin-surface, #fff))', color: 'var(--admin-text, #111)' }}
+            >
+              <option value={20}>20 Questions</option>
+              <option value={50}>50 Questions</option>
+              <option value={100}>100 Questions</option>
+              <option value={0}>All Questions</option>
+            </select>
+          </label>
           <button type="button" className="q-advanced-btn" onClick={() => setCurrentPage(1)} disabled={safeCurrentPage === 1}>First</button>
           <button type="button" className="q-advanced-btn" onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))} disabled={safeCurrentPage === 1}>Previous</button>
           <strong>Page {safeCurrentPage} / {totalPages}</strong>
@@ -2293,8 +2313,9 @@ export default function QuestionBankAdvanced({
               ? filteredQuestions[currentIndex + 1]
               : undefined
             if (nextQuestion) {
+              const pageSize = questionsPerPage === 0 ? filteredQuestions.length || 1 : questionsPerPage
               const nextPage = Math.floor(
-                filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE,
+                filteredQuestions.findIndex(item => item.id === nextQuestion.id) / pageSize,
               ) + 1
               setCurrentPage(nextPage)
               setEditQuestionId(nextQuestion.id)
