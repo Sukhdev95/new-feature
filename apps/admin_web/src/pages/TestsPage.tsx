@@ -84,6 +84,7 @@ export default function TestsPage() {
   const [error, setError] = useState('')
   const [readiness, setReadiness] = useState<Readiness>(emptyReadiness)
   const [checking, setChecking] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [editForm, setEditForm] = useState({
     titleHi: '', titleEn: '', folder: '', year: '', shift: '',
     description: '', duration: '30', questions: '30', marks: '30',
@@ -219,7 +220,6 @@ export default function TestsPage() {
     if (!silent) {
       setChecking(false)
       setError('')
-      setNotice('Verification status updated.')
     }
     return result
   }
@@ -340,29 +340,33 @@ export default function TestsPage() {
   }
 
   async function togglePublish() {
-    if (!selectedTest) return
+    if (!selectedTest || publishing || checking) return
     setError('')
     setNotice('')
-    if (!selectedTest.is_published) {
-      try {
-        const result = await checkReadiness(selectedTest)
+    setPublishing(true)
+    try {
+      if (!selectedTest.is_published) {
+        const result = await checkReadiness(selectedTest, true)
+        setReadiness(result)
         if (!result.ready) {
-          setError(`Publish blocked: ${result.issues.join(' · ')}. हर Question की Source, Answer और Fact Verification के बाद Approval आवश्यक है।`)
+          setError(`Publish नहीं हुआ। ${result.issues.join(' · ')}. हर Question की Source, Answer और Fact Verification के बाद Approval आवश्यक है।`)
           return
         }
-      } catch {
+      }
+      const { error: updateError } = await supabase.from('tests')
+        .update({ is_published: !selectedTest.is_published })
+        .eq('id', selectedTest.id)
+      if (updateError) {
+        setError(updateError.message)
         return
       }
+      setNotice(selectedTest.is_published ? 'Test unpublished.' : 'Test successfully verified and published.')
+      await loadTests()
+    } catch (publishError) {
+      setError(publishError instanceof Error ? publishError.message : 'Publish के दौरान समस्या आई। कृपया दोबारा प्रयास करें।')
+    } finally {
+      setPublishing(false)
     }
-    const { error: updateError } = await supabase.from('tests')
-      .update({ is_published: !selectedTest.is_published })
-      .eq('id', selectedTest.id)
-    if (updateError) {
-      setError(updateError.message)
-      return
-    }
-    setNotice(selectedTest.is_published ? 'Test unpublished.' : 'Test published successfully.')
-    await loadTests()
   }
 
   async function duplicateSelectedTest(source: TestRecord) {
@@ -655,11 +659,8 @@ export default function TestsPage() {
                   {readiness.issues.length > 0 && <small style={{ display: 'block', marginTop: 5, color: 'var(--admin-muted)' }}>{readiness.issues.join(' · ')}</small>}
                 </div>
                 <div className="tk-studio-actions">
-                  <button type="button" className="tk-studio-secondary" disabled={checking} onClick={() => void checkReadiness(selectedTest)}>
-                    <RefreshCw size={14} /> {checking ? 'Checking...' : 'Check'}
-                  </button>
-                  <button type="button" className="tk-studio-primary" disabled={checking || (!selectedTest.is_published && !readiness.ready)} onClick={() => void togglePublish()}>
-                    {selectedTest.is_published ? 'Unpublish Test' : <><Send size={15} /> Publish Test</>}
+                  <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
+                    {publishing ? 'Please wait...' : selectedTest.is_published ? 'Unpublish Test' : <><ShieldCheck size={15} /> Verify & Publish</>}
                   </button>
                 </div>
               </section>
