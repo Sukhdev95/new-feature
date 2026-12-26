@@ -142,6 +142,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   Future<void> _loadLeaderboard() async {
+    if ((_leaderboardScope == 'subject' && _selectedSubjectId == null) ||
+        (_leaderboardScope == 'exam' && _selectedExamName == null)) {
+      if (mounted) setState(() { _entries = []; _isLoading = false; _errorMessage = null; });
+      return;
+    }
     if (mounted) {
       setState(() {
         _isLoading = true;
