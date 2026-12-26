@@ -514,7 +514,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       ),
                       Text(
                         _rankingMetric == 'marks'
-                            ? language.text(hi: 'कुल अंक', en: 'Total Marks')
+                            ? language.text(hi: 'औसत स्कोर %', en: 'Average Score %')
                             : language.text(hi: 'सटीकता %', en: 'Accuracy %'),
                         style: TextStyle(
                           color: tk.textSecondary,
@@ -747,7 +747,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       dropdown<String>(value: _leaderboardScope, items: scopeItems, onChanged: (v) {
         if (v == null) return;
         setState(() { _leaderboardScope = v; _selectedTestId = null; _selectedSubjectId = null; _selectedExamName = null; });
-        _loadLeaderboard();
+        if (v == 'overall') {
+          _loadLeaderboard();
+        } else {
+          setState(() { _entries = []; _isLoading = false; _errorMessage = null; });
+        }
       }),
       if (_leaderboardScope == 'subject') ...[const SizedBox(height: 8), dropdown<String>(value: _selectedSubjectId, items: subjectItems, onChanged: (v) {
         setState(() { _selectedSubjectId = v; _selectedTestId = null; }); if (v != null) _loadLeaderboard();
