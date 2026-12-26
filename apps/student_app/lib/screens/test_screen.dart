@@ -1707,7 +1707,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                 Text(
                                   formatTime(remainingSeconds),
                                   style: TextStyle(
-                                    color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.textPrimary,
+                                    color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.onHeader,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -2007,7 +2007,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: this.context.tk.onPrimary,
                                   ),
                                 )
                               : const FittedBox(
