@@ -1690,7 +1690,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           Expanded(
                             child: Text(
                               'Question ${currentIndex + 1} of ${questions.length}',
-                              style: TextStyle(color: this.context.tk.textPrimary, fontSize: 17, fontWeight: FontWeight.w800),
+                              style: TextStyle(color: this.context.tk.onHeader, fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                           ),
                           Container(
@@ -1702,7 +1702,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                             child: Row(
                               children: [
                                 Icon(Icons.timer_rounded, size: 17,
-                                  color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.textPrimary),
+                                  color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.onHeader),
                                 const SizedBox(width: 6),
                                 Text(
                                   formatTime(remainingSeconds),
@@ -1720,9 +1720,9 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                       Row(
                         children: [
                           Expanded(child: Text('Total Marks: ${widget.totalMarks}',
-                            style: TextStyle(color: this.context.tk.textSecondary, fontSize: 12))),
+                            style: TextStyle(color: this.context.tk.onHeader.withValues(alpha: 0.78), fontSize: 12))),
                           Text('Answered: ${selectedAnswers.length}/${questions.length}',
-                            style: TextStyle(color: this.context.tk.textPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
+                            style: TextStyle(color: this.context.tk.onHeader, fontSize: 12, fontWeight: FontWeight.w700)),
                         ],
                       ),
                       const SizedBox(height: 9),
