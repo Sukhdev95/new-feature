@@ -2265,6 +2265,7 @@ export default function QuestionBankAdvanced({
 
       <QuestionBankTable
         questions={pageQuestions}
+        questionNumberOffset={(safeCurrentPage - 1) * effectivePageSize}
         loading={loading}
         reviewMode={reviewMode}
         reviewFilter={reviewFilter}
@@ -2462,6 +2463,21 @@ export default function QuestionBankAdvanced({
             <p style={{ margin: 0, fontSize: 13, color: 'var(--admin-muted)', lineHeight: 1.5 }}>
               चुने गए {selectedIds.length} Questions और उनसे जुड़े सभी Test Mappings के Marks बदल जाएँगे और उनकी Approval हटकर दोबारा Pending Review हो जाएगी।
             </p>
+            <div style={{ border: '1px solid var(--admin-border)', borderRadius: 9, padding: 10, fontSize: 12, lineHeight: 1.6, color: 'var(--admin-muted)' }}>
+              <strong style={{ color: 'var(--admin-text)' }}>Selected Questions का वर्तमान Marks विवरण</strong>
+              <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+                {questions
+                  .filter(question => selectedIds.includes(question.id))
+                  .slice(0, 12)
+                  .map(question => (
+                    <div key={question.id}>
+                      Q{questions.findIndex(item => item.id === question.id) + 1}: {question.marks} Mark · {question.negative_marks} Negative
+                    </div>
+                  ))}
+                {selectedIds.length > 12 && <small>और {selectedIds.length - 12} Questions…</small>}
+              </div>
+              <small style={{ display: 'block', marginTop: 6 }}>Update करने पर सभी चुने गए Questions के लिए नीचे दिए गए नए Marks लागू होंगे। Default: 1 Mark, 0 Negative Mark.</small>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Marks *
