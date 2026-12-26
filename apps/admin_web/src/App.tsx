@@ -19,6 +19,7 @@ const QuestionBankAdvanced = lazy(() => import('./pages/QuestionBankAdvanced'))
 // Admin Dashboard के सभी मुख्य Statistics
 type Stats = {
   students: number
+  activeStudents: number
   subjects: number
   tests: number
   questions: number
@@ -102,6 +103,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats>({
     
     students: 0,
+    activeStudents: 0,
     subjects: 0,
     tests: 0,
     questions: 0,
@@ -274,10 +276,8 @@ export default function App() {
 
     try {
       const results = await Promise.all([
-        // Total Students
-        supabase
-          .from('profiles')
-          .select('*', { count: 'exact', head: true }),
+        // Students Directory का वही Admin RPC उपयोग करें जो Students Page में है
+        supabase.rpc('get_admin_students'),
 
         // Total Subjects
         supabase
@@ -315,9 +315,19 @@ export default function App() {
         return
       }
 
+      // Students Page की तरह Registered और Active Learners की गणना करें
+      const studentRows = (results[0].data ?? []) as Array<{
+        student_id: string
+        total_attempts: number | null
+      }>
+      const activeStudents = studentRows.filter(
+        (student) => Number(student.total_attempts ?? 0) > 0,
+      ).length
+
       // सभी Counts Dashboard में अपडेट करें
       setStats({
-        students: results[0].count ?? 0,
+        students: studentRows.length,
+        activeStudents,
         subjects: results[1].count ?? 0,
         tests: results[2].count ?? 0,
         questions: results[3].count ?? 0,
@@ -497,6 +507,7 @@ export default function App() {
   // Dashboard के Statistics और उनके सीधे Navigation Targets
   const cards = [
     { title: 'Total Students', value: stats.students, detail: 'Registered learners', icon: Users, page: 'students' },
+    { title: 'Active Students', value: stats.activeStudents, detail: 'At least one test attempt', icon: GraduationCap, page: 'students' },
     { title: 'Total Subjects', value: stats.subjects, detail: 'Independent subjects', icon: FileText, page: 'subjects' },
     { title: 'Total Tests', value: stats.tests, detail: 'Created test papers', icon: ClipboardList, page: 'tests' },
     { title: 'Total Questions', value: stats.questions, detail: 'Question bank', icon: FileText, page: 'tests' },
