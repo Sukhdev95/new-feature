@@ -714,104 +714,56 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     );
   }
 
-  // Test Selector Dropdown + Score/Accuracy Mode Toggle
+  // Overall, subject-wise, exam-wise and individual-test filters.
   Widget _buildFilterAndMetricRow(LanguageService language) {
     final tk = context.tk;
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: tk.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tk.border),
-            ),
-            child: Builder(
-              builder: (context) {
-                final dropdownItems = <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      language.text(
-                        hi: 'सभी टेस्ट (Overall)',
-                        en: 'All Tests (Overall)',
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ..._availableTests.map(
-                    (test) => DropdownMenuItem<String?>(
-                      value: test['id'].toString(),
-                      child: Text(
-                        _localizedTestTitle(test, language),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ];
-
-                final matchCount = _selectedTestId == null
-                    ? 1
-                    : dropdownItems
-                        .where((item) => item.value == _selectedTestId)
-                        .length;
-                final String? safeDropdownValue =
-                    matchCount == 1 ? _selectedTestId : null;
-
-                return DropdownButtonHideUnderline(
-                  child: DropdownButton<String?>(
-                    value: safeDropdownValue,
-                    isExpanded: true,
-                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
-                    style: TextStyle(
-                      color: tk.textPrimary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    items: dropdownItems,
-                    onChanged: (value) {
-                      setState(() => _selectedTestId = value);
-                      _loadLeaderboard();
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
+    Widget dropdown<T>({required T? value, required List<DropdownMenuItem<T?>> items, required ValueChanged<T?> onChanged}) {
+      return Container(height: 43, padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(color: tk.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: tk.border)),
+        child: DropdownButtonHideUnderline(child: DropdownButton<T?>(value: value, isExpanded: true,
+          icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
+          style: TextStyle(color: tk.textPrimary, fontSize: 12, fontWeight: FontWeight.w600), items: items, onChanged: onChanged)));
+    }
+    final scopeItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: 'overall', child: Text(language.text(hi: 'Overall Ranking', en: 'Overall Ranking'))),
+      DropdownMenuItem(value: 'subject', child: Text(language.text(hi: 'विषय अनुसार', en: 'Subject-wise'))),
+      DropdownMenuItem(value: 'exam', child: Text(language.text(hi: 'परीक्षा अनुसार', en: 'Exam-wise'))),
+    ];
+    final subjectItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'विषय चुनें', en: 'Select Subject'))),
+      ..._availableSubjects.map((e) => DropdownMenuItem<String?>(value: e['id'].toString(), child: Text(_localizedSubjectName(e, language), overflow: TextOverflow.ellipsis))),
+    ];
+    final examItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'परीक्षा चुनें', en: 'Select Exam'))),
+      ..._availableExamNames.map((e) => DropdownMenuItem<String?>(value: e, child: Text(e, overflow: TextOverflow.ellipsis))),
+    ];
+    final testItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'सभी टेस्ट', en: 'All Tests'))),
+      ..._availableTests.map((e) => DropdownMenuItem<String?>(value: e['id'].toString(), child: Text(_localizedTestTitle(e, language), overflow: TextOverflow.ellipsis))),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      dropdown<String>(value: _leaderboardScope, items: scopeItems, onChanged: (v) {
+        if (v == null) return;
+        setState(() { _leaderboardScope = v; _selectedTestId = null; _selectedSubjectId = null; _selectedExamName = null; });
+        _loadLeaderboard();
+      }),
+      if (_leaderboardScope == 'subject') ...[const SizedBox(height: 8), dropdown<String>(value: _selectedSubjectId, items: subjectItems, onChanged: (v) {
+        setState(() { _selectedSubjectId = v; _selectedTestId = null; }); if (v != null) _loadLeaderboard();
+      })],
+      if (_leaderboardScope == 'exam') ...[const SizedBox(height: 8), dropdown<String>(value: _selectedExamName, items: examItems, onChanged: (v) {
+        setState(() { _selectedExamName = v; _selectedTestId = null; }); if (v != null) _loadLeaderboard();
+      })],
+      const SizedBox(height: 8),
+      Row(children: [Expanded(child: dropdown<String>(value: _selectedTestId, items: testItems, onChanged: (v) { setState(() => _selectedTestId = v); _loadLeaderboard(); })),
         const SizedBox(width: 8),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: tk.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: tk.border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _metricChip(
-                label: language.text(hi: 'अंक', en: 'Marks'),
-                icon: Icons.stars_rounded,
-                selected: _rankingMetric == 'marks',
-                onTap: () => _changeRankingMetric('marks'),
-              ),
-              _metricChip(
-                label: language.text(hi: 'सटीकता', en: 'Accuracy'),
-                icon: Icons.gps_fixed_rounded,
-                selected: _rankingMetric == 'accuracy',
-                onTap: () => _changeRankingMetric('accuracy'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+        Container(height: 43, padding: const EdgeInsets.all(3), decoration: BoxDecoration(color: tk.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: tk.border)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            _metricChip(label: language.text(hi: 'स्कोर %', en: 'Score %'), icon: Icons.stars_rounded, selected: _rankingMetric == 'marks', onTap: () => _changeRankingMetric('marks')),
+            _metricChip(label: language.text(hi: 'सटीकता', en: 'Accuracy'), icon: Icons.gps_fixed_rounded, selected: _rankingMetric == 'accuracy', onTap: () => _changeRankingMetric('accuracy')),
+          ])),
+      ]),
+    ]);
   }
-
   Widget _metricChip({
     required String label,
     required IconData icon,
@@ -1011,7 +963,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }) {
     final tk = context.tk;
     final metricText = _rankingMetric == 'marks'
-        ? '${entry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'pts')}'
+        ? '${entry.scorePercentage.toStringAsFixed(1)}%'
         : '${entry.accuracy.toStringAsFixed(1)}%';
 
     return InkWell(
@@ -1335,7 +1287,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     const SizedBox(height: 2),
                     Text(
                       '${myEntry.testsCount} ${language.text(hi: 'टेस्ट', en: 'Tests')}  •  '
-                      '${myEntry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'Marks')}  •  '
+                      '${myEntry.scorePercentage.toStringAsFixed(1)}% ${language.text(hi: 'स्कोर', en: 'Score')}  •  '
                       '${myEntry.accuracy.toStringAsFixed(1)}% ${language.text(hi: 'सटीकता', en: 'Accuracy')}',
                       style: TextStyle(
                         color: tk.textSecondary,
@@ -1381,11 +1333,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     };
 
     final primaryMetric = _rankingMetric == 'marks'
-        ? entry.obtainedMarks.toStringAsFixed(1)
+        ? '${entry.scorePercentage.toStringAsFixed(1)}%'
         : '${entry.accuracy.toStringAsFixed(1)}%';
     final secondaryMetric = _rankingMetric == 'marks'
-        ? '${entry.accuracy.toStringAsFixed(1)}% Acc'
-        : '${entry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'pts')}';
+        ? '${entry.testsCount} ${language.text(hi: 'टेस्ट', en: 'Tests')}'
+        : '${entry.scorePercentage.toStringAsFixed(1)}% ${language.text(hi: 'स्कोर', en: 'Score')}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
@@ -1606,9 +1558,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   children: [
                     Expanded(
                       child: _sheetStatBox(
-                        label: language.text(hi: 'प्राप्त अंक', en: 'Marks Scored'),
-                        value:
-                            '${entry.obtainedMarks.toStringAsFixed(1)} / ${entry.totalMarks.toStringAsFixed(0)}',
+                        label: language.text(hi: 'औसत स्कोर', en: 'Average Score'),
+                        value: '${entry.scorePercentage.toStringAsFixed(1)}%',
                         color: navy,
                       ),
                     ),
