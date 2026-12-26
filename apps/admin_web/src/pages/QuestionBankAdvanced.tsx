@@ -8,7 +8,6 @@ import {
   AlertCircle,
   RefreshCw,
   FileSpreadsheet,
-  ShieldAlert,
   Check,
   Ban,
   Clock,
@@ -1775,6 +1774,18 @@ export default function QuestionBankAdvanced({
   // Selection Management
   // ---------------------------------------------------
 
+  function select10PendingQuestions() {
+    const ids = filteredQuestions
+      .filter(question => question.review_status === 'pending')
+      .slice(0, 10)
+      .map(question => question.id)
+    setSelectedIds(ids)
+    setError('')
+    setMessage(ids.length
+      ? `${ids.length} Pending Questions Select हुए। अब Auto Verify & Approve दबाएँ।`
+      : 'इस Filter में कोई Pending Question उपलब्ध नहीं है।')
+  }
+
   function toggleSelection(id: string) {
     setSelectedIds(previous =>
       previous.includes(id)
@@ -2245,7 +2256,8 @@ export default function QuestionBankAdvanced({
         <span>{selectedIds.length} Selected · Verify Limit: 10</span>
         {reviewMode ? (
           <>
-            <small>एक बार में अधिकतम 10 Questions की automatic validation और approval करें।</small>
+            <small>एक बार में 10 Questions चुनें और automatic validation व approval करें।</small>
+            <button type="button" onClick={select10PendingQuestions} disabled={loading || importing || reviewing || filteredQuestions.every(question => question.review_status !== 'pending')}>Select 10 Pending</button>
             <button type="button" onClick={selectVerifiedReadyQuestions} disabled={loading || importing || reviewing || filteredVerifiedReadyCount === 0}>
               Select Verified Ready ({filteredVerifiedReadyCount})
             </button>
@@ -2259,6 +2271,7 @@ export default function QuestionBankAdvanced({
           </>
         ) : (
           <>
+            <button type="button" onClick={select10PendingQuestions} disabled={loading || importing || reviewing || filteredQuestions.every(question => question.review_status !== 'pending')}>Select 10 Pending</button>
             {testId && (
               <button
                 type="button"
@@ -2309,13 +2322,6 @@ export default function QuestionBankAdvanced({
         onEdit={setEditQuestionId}
         onPreview={setPreviewQuestion}
       />
-
-      {/* Footer Information */}
-      <div className="q-quality-disclaimer">
-        <ShieldAlert size={16} />
-        वास्तविक तथ्यों की जाँच Admin को विश्वसनीय स्रोत से करनी होगी। Approved होने का अर्थ
-        Fact Verification तभी है जब Admin ने Source और Answer की जाँच की हो।
-      </div>
 
       {/* Manual Question Entry Form */}
       {showManualForm && !reviewMode && (
