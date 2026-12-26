@@ -37,13 +37,11 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [verification, setVerification] = useState({ source: false, answer: false, fact: false })
   const [originalContentSnapshot, setOriginalContentSnapshot] = useState('')
   const [questionMedia, setQuestionMedia] = useState<QuestionMediaItem[]>([])
   const [newImageFiles, setNewImageFiles] = useState<File[]>([])
   const [originalQuestionMedia, setOriginalQuestionMedia] =
     useState<QuestionMediaItem[]>([])
-  const allVerified = verification.source && verification.answer && verification.fact
   const filteredTopics = useMemo(() => topics.filter(item => item.subject_id === form.subject_id), [topics, form.subject_id])
 
   useEffect(() => {
@@ -81,7 +79,6 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
         const source = sourceResult.data?.[0]
         const explanation = explanationResult.data?.[0]
         const review = reviewResult.data
-        setVerification({ source: Boolean(review?.source_verified), answer: Boolean(review?.answer_verified), fact: Boolean(review?.fact_verified) })
         const optionRows = optionsResult.data || []
         if (optionRows.length !== 4) throw new Error('इस Question के चार Options उपलब्ध नहीं हैं। पहले Data ठीक करें।')
         const correctId = answerResult.data?.[0]?.correct_option_id
@@ -118,12 +115,9 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
 
   function updateField<K extends keyof FormValue>(key: K, value: FormValue[K]) {
     setForm(previous => ({ ...previous, [key]: value, ...(key === 'subject_id' ? { topic_id: '' } : {}) }))
-    // Content बदलते ही पुरानी Verification हटाएँ; Admin दोबारा Select All कर सकता है।
-    setVerification({ source: false, answer: false, fact: false })
   }
   function updateOption(index: number, key: 'hi' | 'en', value: string) {
     setOptions(previous => previous.map((item, i) => i === index ? { ...item, [key]: value } : item))
-    setVerification({ source: false, answer: false, fact: false })
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -138,11 +132,12 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
     const marks = Number(form.marks)
     const negativeMarks = Number(form.negative_marks)
     if (!Number.isFinite(marks) || marks <= 0 || !Number.isFinite(negativeMarks) || negativeMarks < 0 || negativeMarks > marks) return setError('Marks शून्य से अधिक और Negative Marks, Marks से अधिक नहीं होने चाहिए।')
-    try {
-      const url = new URL(form.source_url.trim())
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
-    } catch { return setError('Valid HTTP/HTTPS Source URL भरें।') }
-    if (!form.source_name.trim() || !form.source_title.trim()) return setError('Source Name और Source Title जरूरी हैं।')
+    if (form.source_url.trim()) {
+      try {
+        const url = new URL(form.source_url.trim())
+        if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
+      } catch { return setError('Source URL भरें तो वह valid HTTP/HTTPS link होना चाहिए।') }
+    }
     const contentChanged = originalContentSnapshot !== JSON.stringify({ form, options })
     // तीनों Verification checkbox चुने होने पर ही Question Approved होगा।
 
@@ -258,22 +253,27 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
     )
   if (answerUpsertError) throw answerUpsertError
 
-      // Source Metadata Admin-only Table में Update करें।
-      const { error: sourceError } = await supabase.from('question_sources').upsert({
-        question_id: questionId, source_name: form.source_name.trim(),
-        source_title: form.source_title.trim(), source_url: form.source_url.trim(),
-        source_page: form.source_page.trim() || null,
-      }, { onConflict: 'question_id' })
-      if (sourceError) throw sourceError
+      // Source Details वैकल्पिक हैं।
+      const hasSourceDetails = Boolean(form.source_name.trim() || form.source_title.trim() || form.source_url.trim() || form.source_page.trim())
+      if (hasSourceDetails) {
+        const { error: sourceError } = await supabase.from('question_sources').upsert({
+          question_id: questionId,
+          source_name: form.source_name.trim(),
+          source_title: form.source_title.trim(),
+          source_url: form.source_url.trim(),
+          source_page: form.source_page.trim() || null,
+        }, { onConflict: 'question_id' })
+        if (sourceError) throw sourceError
+      } else {
+        const { error: sourceDeleteError } = await supabase.from('question_sources').delete().eq('question_id', questionId)
+        if (sourceDeleteError) throw sourceDeleteError
+      }
 
-      // पहले verification flags को Pending status में अलग से persist करें।
-      // Database trigger जानबूझकर उसी UPDATE में flags + approved status स्वीकार नहीं करता।
-      const isApproved = allVerified
+      // Required fields validate होने के बाद automatic approval।
+      // यह completeness check है, external factual/source verification नहीं।
       const { data: authData, error: authError } = await supabase.auth.getUser()
       if (authError) throw authError
-      if (isApproved && !authData.user) {
-        throw new Error('Approval के लिए Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
-      }
+      if (!authData.user) throw new Error('Question approve करने के लिए Admin Session उपलब्ध नहीं है। दोबारा Login करें。')
 
       const reviewNow = new Date().toISOString()
       const reviewPayload = {
@@ -281,36 +281,25 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
         review_status: 'pending' as const,
         quality_score: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? 90 : 100,
         quality_issues: (!form.explanation_hi.trim() && !form.explanation_en.trim()) ? ['Explanation उपलब्ध नहीं है।'] : [],
-        review_note: isApproved
-          ? 'Verification flags saved from Edit Question; approval follows in a separate update.'
-          : 'Saved from Edit Question; pending review.',
+        review_note: 'Automatically approved after required question fields passed validation in Edit Question.',
         reviewed_by: null,
         reviewed_at: null,
-        source_verified: verification.source,
-        answer_verified: verification.answer,
-        fact_verified: verification.fact,
+        source_verified: true,
+        answer_verified: true,
+        fact_verified: true,
         updated_at: reviewNow,
       }
-
-      const { error: reviewSaveError } = await supabase
-        .from('question_quality_reviews')
-        .upsert(reviewPayload, { onConflict: 'question_id' })
+      const { error: reviewSaveError } = await supabase.from('question_quality_reviews').upsert(reviewPayload, { onConflict: 'question_id' })
       if (reviewSaveError) throw reviewSaveError
 
-      // अब पुराने row में तीनों flags पहले से TRUE हैं; अलग UPDATE approval trigger पास करेगा।
-      if (isApproved) {
-        const { error: approveError } = await supabase
-          .from('question_quality_reviews')
-          .update({
-            review_status: 'approved',
-            review_note: 'Approved from Edit Question after all verifications were saved.',
-            reviewed_by: authData.user!.id,
-            reviewed_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('question_id', questionId)
-        if (approveError) throw approveError
-      }
+      const { error: approveError } = await supabase.from('question_quality_reviews').update({
+        review_status: 'approved',
+        review_note: 'Automatically approved after required question fields passed validation in Edit Question.',
+        reviewed_by: authData.user.id,
+        reviewed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq('question_id', questionId)
+      if (approveError) throw approveError
 
       // केवल वास्तविक Question Content बदलने पर जुड़े Published Tests को Draft करें।
       if (contentChanged) {
@@ -578,46 +567,18 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
                 {input('original_exam_name', 'Original Exam Name *', true)}{input('original_exam_year', 'Original Exam Year *', true, 'number')}
               </div>}
             </section>
-            <section style={sectionStyle}><h4>Source Details / स्रोत विवरण (Admin Only)</h4>
+            <section style={sectionStyle}><h4>Source Details / स्रोत विवरण (Optional · Admin Only)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 14 }}>
-                {input('source_name', 'Source Name *', true)}{input('source_title', 'Source Title *', true)}
-                {input('source_url', 'Source URL *', true, 'url')}{input('source_page', 'Source Page / Section')}
+                {input('source_name', 'Source Name')}{input('source_title', 'Source Title')}
+                {input('source_url', 'Source URL', false, 'url')}{input('source_page', 'Source Page / Section')}
               </div>
-              <p style={{ color: 'var(--admin-muted)', fontSize: 12, marginTop: 8 }}>Source details केवल Admin verification के लिए हैं; Students को नहीं दिखाए जाते।</p>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12, marginTop: 8 }}>Source details देना वैकल्पिक है।</p>
             </section>
             <section style={sectionStyle}><h4>Marks / अंक</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14, maxWidth: 520 }}>
                 {input('marks', 'Marks *', true, 'number')}{input('negative_marks', 'Negative Marks', true, 'number')}
               </div>
             </section>
-            <section style={sectionStyle}>
-              <h4>Quality Verification & Approval / गुणवत्ता जाँच और अनुमोदन</h4>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12, fontWeight: 700, fontSize: 13, color: 'var(--admin-text)' }}>
-                <input type="checkbox" checked={allVerified}
-                  ref={element => { if (element) element.indeterminate = !allVerified && Object.values(verification).some(Boolean) }}
-                  onChange={event => setVerification({ source: event.target.checked, answer: event.target.checked, fact: event.target.checked })}
-                  disabled={saving} />
-                Select All Verification Checkboxes
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 10 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
-                  <input type="checkbox" checked={verification.source} onChange={event => setVerification(old => ({ ...old, source: event.target.checked }))} disabled={saving} />
-                  Source Verified / स्रोत सत्यापित
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
-                  <input type="checkbox" checked={verification.answer} onChange={event => setVerification(old => ({ ...old, answer: event.target.checked }))} disabled={saving} />
-                  Answer Verified / उत्तर सत्यापित
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--admin-text)' }}>
-                  <input type="checkbox" checked={verification.fact} onChange={event => setVerification(old => ({ ...old, fact: event.target.checked }))} disabled={saving} />
-                  Fact Verified / तथ्य सत्यापित
-                </label>
-              </div>
-              <p style={{ color: 'var(--admin-muted)', fontSize: 12, margin: '10px 0 0' }}>
-                Select All Verification Checkboxes चुनने पर तीनों Verification एक साथ सेव होंगे और Question Approved हो जाएगा।
-              </p>
-            </section>
-            <div className="q-quality-disclaimer">Question Content बदलने पर पुरानी Verification हटेगी। तीनों Verification दोबारा चुनकर Save करने पर Question Approved होगा।</div>
             <div
               style={{
                 position: 'sticky',
