@@ -252,7 +252,7 @@ export default function QuestionPreview({
 
         {/* Source Metadata: Admin Only */}
         <div className="q-preview-section q-preview-source">
-          <h4><ShieldAlert size={16} /> Source Verification (Admin Only)</h4>
+          <h4>Source Details (Optional)</h4>
 
           <p>
             <strong>Source Name:</strong>{' '}
