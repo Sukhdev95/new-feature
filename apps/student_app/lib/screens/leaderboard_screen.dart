@@ -1240,8 +1240,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       final diffMarks =
           (above.obtainedMarks - myEntry.obtainedMarks).clamp(0.1, 999999.0);
       motivationText = language.text(
-        hi: 'रैंक #${myEntry.rank - 1} पर आने के लिए ${diffMarks.toStringAsFixed(1)} अंक और चाहिए!',
-        en: 'Just ${diffMarks.toStringAsFixed(1)} more marks to reach Rank #${myEntry.rank - 1}!',
+        hi: 'रैंक #${myEntry.rank - 1} पर आने के लिए ${diffMarks.toStringAsFixed(1)} स्कोर % और चाहिए!',
+        en: 'Just ${diffMarks.toStringAsFixed(1)} more score percentage points to reach Rank #${myEntry.rank - 1}!',
       );
     }
 
