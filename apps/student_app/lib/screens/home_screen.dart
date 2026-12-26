@@ -568,15 +568,15 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _welcomeCard(data, language),
+                const SizedBox(height: 16),
+                // Quick Access को Welcome Card के तुरंत बाद रखें।
+                _quickStartCard(language),
                 const SizedBox(height: 14),
                 _continueLearningCard(language),
                 const SizedBox(height: 10),
                 _dailyStudyGoalCard(data, language),
                 const SizedBox(height: 10),
                 _weakSubjectsCard(language),
-                const SizedBox(height: 16),
-                // Dashboard पर पूरे Subject Catalogue के बजाय साफ Quick Actions रखें।
-                _quickStartCard(language),
                 const SizedBox(height: 22),
                 _sectionTitle(
                   language.text(hi: 'आपकी Performance', en: 'Your Performance'),
