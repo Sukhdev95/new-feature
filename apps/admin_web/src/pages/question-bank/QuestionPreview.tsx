@@ -320,7 +320,7 @@ export default function QuestionPreview({
           type="button"
           className="q-preview-close"
           onClick={onClose}
-          disabled={reviewLoading || savingVerification}
+          disabled={false}
         >
           Close
         </button>
