@@ -224,19 +224,17 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         )
         .eq('status', 'submitted');
 
-    if (_leaderboardScope == 'subject' || _leaderboardScope == 'exam') {
-      var testsQuery = _supabase.from('tests').select('id').eq('is_published', true);
-      if (_leaderboardScope == 'subject' && _selectedSubjectId != null) {
-        testsQuery = testsQuery.eq('subject_id', _selectedSubjectId!);
-      }
-      if (_leaderboardScope == 'exam' && _selectedExamName != null) {
-        testsQuery = testsQuery.eq('original_exam_name', _selectedExamName!);
-      }
-      final testRows = await testsQuery;
-      final ids = (testRows as List).map((row) => (row as Map)['id'].toString()).toList();
-      if (ids.isEmpty) return [];
-      query = query.inFilter('test_id', ids);
+    var testsQuery = _supabase.from('tests').select('id').eq('is_published', true);
+    if (_leaderboardScope == 'subject' && _selectedSubjectId != null) {
+      testsQuery = testsQuery.eq('subject_id', _selectedSubjectId!);
     }
+    if (_leaderboardScope == 'exam' && _selectedExamName != null) {
+      testsQuery = testsQuery.eq('original_exam_name', _selectedExamName!);
+    }
+    final testRows = await testsQuery;
+    final ids = (testRows as List).map((row) => (row as Map)['id'].toString()).toList();
+    if (ids.isEmpty) return [];
+    query = query.inFilter('test_id', ids);
     if (_selectedTestId != null && _selectedTestId!.isNotEmpty) {
       query = query.eq('test_id', _selectedTestId!);
     }
