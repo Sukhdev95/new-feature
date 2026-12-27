@@ -108,14 +108,13 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList();
 
     final Map<String, Map<String, dynamic>> testMap = {};
-    final Map<String, String> examNames = {};
 
     if (testIds.isNotEmpty) {
       // Test/Exam का नाम अतिरिक्त जानकारी है; इसके न मिलने पर Dashboard फिर भी खुले।
       try {
                 final testRows = await supabase
             .from('tests')
-            .select('id, title, title_hi, title_en, original_exam_name')
+            .select('id, title, title_hi, title_en, original_exam_name, original_exam_year')
             .inFilter('id', testIds);
 
         final testList = (testRows as List<dynamic>)
@@ -164,16 +163,18 @@ class _HomeScreenState extends State<HomeScreen> {
         percentageAttempts++;
       }
 
-      // Exam-wise Progress के लिए संबंधित Test और Exam खोजें
+      // PYQ में सेव Exam Name/Year के आधार पर वास्तविक Exam-wise Progress बनाएँ।
       final testId = attempt['test_id'] as String?;
       final test = testId == null ? null : testMap[testId];
-      final examId = test?['exam_id'] as String?;
-      final examName = examId == null ? null : examNames[examId];
+      final examName = (test?['original_exam_name'] ?? '').toString().trim();
+      final examYear = (test?['original_exam_year'] ?? '').toString().trim();
+      final examKey = examName.isEmpty ? null : '$examName|$examYear';
+      final examLabel = examYear.isEmpty ? examName : '$examName ($examYear)';
 
-      if (examId != null && examName != null) {
-        final stats = examStats.putIfAbsent(examId, () {
+      if (examKey != null) {
+        final stats = examStats.putIfAbsent(examKey, () {
           return {
-            'name': examName,
+            'name': examLabel,
             'attempts': 0,
             'questions': 0,
             'attempted': 0,
@@ -622,6 +623,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 const SizedBox(height: 22),
                 _studyStreakCard(data, language),
+                const SizedBox(height: 18),
+                _examProgressSection(data, language),
                 const SizedBox(height: 22),
                 _sectionTitle(
                   language.text(hi: 'हाल के परिणाम', en: 'Recent Results'),
@@ -1494,6 +1497,88 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // प्रत्येक परीक्षा का Card
+  // PYQ के वास्तविक Exam Name/Year के आधार पर प्रगति दिखाएँ।
+  Widget _examProgressSection(Map<String, dynamic> data, dynamic language) {
+    final exams = data['exam_progress'] as List<dynamic>? ?? [];
+    if (exams.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(
+          language.text(hi: 'परीक्षा-वार प्रगति', en: 'Exam-wise Progress'),
+        ),
+        const SizedBox(height: 10),
+        ...exams.take(4).map((item) {
+          final exam = Map<String, dynamic>.from(item as Map);
+          final attempts = _toInt(exam['attempts']);
+          final average = _toDouble(exam['average_percentage']);
+          final progress = (average / 100).clamp(0.0, 1.0);
+
+          return Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 9),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: context.tk.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: context.tk.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        (exam['name'] ?? '').toString(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.tk.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${average.toStringAsFixed(1)}%',
+                      style: TextStyle(
+                        color: context.tk.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                    backgroundColor: context.tk.border,
+                    color: context.tk.accent,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  language.text(
+                    hi: '$attempts टेस्ट • ${_toInt(exam['attempted'])} प्रश्न हल किए',
+                    en: '$attempts tests • ${_toInt(exam['attempted'])} questions attempted',
+                  ),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: context.tk.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget examCard(Map<String, dynamic> exam) {
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
