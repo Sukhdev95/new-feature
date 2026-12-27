@@ -1513,7 +1513,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final exam = Map<String, dynamic>.from(item as Map);
           final attempts = _toInt(exam['attempts']);
           final average = _toDouble(exam['average_percentage']);
-          final progress = (average / 100).clamp(0.0, 1.0);
+          final progress = (average / 100).clamp(0.0, 1.0).toDouble();
 
           return Container(
             width: double.infinity,
