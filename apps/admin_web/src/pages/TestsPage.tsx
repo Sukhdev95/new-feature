@@ -340,8 +340,8 @@ export default function TestsPage() {
     await loadTests()
   }
 
-  function openPublishOptions() {
-    setPublishMode('now')
+  function openScheduleOptions() {
+    setPublishMode('schedule')
     setScheduledDateTime('')
     setError('')
     setNotice('')
@@ -351,7 +351,11 @@ export default function TestsPage() {
   async function togglePublish() {
     if (!selectedTest || publishing || checking) return
     if (!selectedTest.is_published) {
-      openPublishOptions()
+      if (selectedTest.scheduled_publish_at) {
+        openScheduleOptions()
+      } else {
+        void confirmPublish('now')
+      }
       return
     }
     setError('')
@@ -369,7 +373,7 @@ export default function TestsPage() {
     await loadTests()
   }
 
-  async function confirmPublish() {
+  async function confirmPublish(mode: 'now' | 'schedule' = publishMode) {
     if (!selectedTest || publishing || checking) return
     setError('')
     setNotice('')
@@ -383,7 +387,7 @@ export default function TestsPage() {
       }
 
       let scheduledAt: string | null = null
-      if (publishMode === 'schedule') {
+      if (mode === 'schedule') {
         if (!scheduledDateTime) {
           setError('Publish की तारीख और समय चुनें।')
           return
@@ -399,7 +403,7 @@ export default function TestsPage() {
 
       const { error: updateError } = await supabase.from('tests')
         .update({
-          is_published: publishMode === 'now',
+          is_published: mode === 'now',
           scheduled_publish_at: scheduledAt,
         })
         .eq('id', selectedTest.id)
@@ -408,7 +412,7 @@ export default function TestsPage() {
         return
       }
       setShowPublishOptions(false)
-      setNotice(publishMode === 'now'
+      setNotice(mode === 'now'
         ? 'Test successfully published.'
         : 'Test schedule हो गया। निर्धारित समय पर अपने-आप publish होगा।')
       await loadTests()
@@ -710,9 +714,22 @@ export default function TestsPage() {
                   {readiness.issues.length > 0 && <small style={{ display: 'block', marginTop: 5, color: 'var(--admin-muted)' }}>{readiness.issues.join(' · ')}</small>}
                 </div>
                 <div className="tk-studio-actions">
-                  <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
-                    {publishing ? 'Please wait...' : selectedTest.is_published ? 'Unpublish Test' : selectedTest.scheduled_publish_at ? 'Manage Publish' : <><ShieldCheck size={15} /> Publish Test</>}
-                  </button>
+                  {selectedTest.is_published ? (
+                    <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
+                      {publishing ? 'Please wait...' : 'Unpublish Test'}
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => selectedTest.scheduled_publish_at ? openScheduleOptions() : void confirmPublish('now')}>
+                        {publishing ? 'Please wait...' : selectedTest.scheduled_publish_at ? 'Manage Schedule' : <><ShieldCheck size={15} /> Verify & Publish</>}
+                      </button>
+                      {!selectedTest.scheduled_publish_at && (
+                        <button type="button" className="tk-studio-secondary" disabled={checking || publishing} onClick={openScheduleOptions}>
+                          <CalendarDays size={14} /> Schedule
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               </section>
             </>
@@ -724,28 +741,18 @@ export default function TestsPage() {
         <div className="tk-studio-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !publishing) setShowPublishOptions(false) }}>
           <section className="tk-studio-modal" role="dialog" aria-modal="true" aria-labelledby="tk-studio-publish-title" style={{ maxWidth: 520 }}>
             <div className="tk-studio-modal-head">
-              <div><div className="tk-studio-eyebrow">TEST PUBLICATION</div><h2 id="tk-studio-publish-title" style={{ margin: '4px 0 0' }}>Publish Test</h2></div>
+              <div><div className="tk-studio-eyebrow">TEST PUBLICATION</div><h2 id="tk-studio-publish-title" style={{ margin: '4px 0 0' }}>Schedule Test</h2></div>
               <button type="button" className="tk-studio-secondary" onClick={() => setShowPublishOptions(false)} disabled={publishing}><X size={15} /> Close</button>
             </div>
             {error && <div className="tk-studio-alert error">{error}</div>}
             <div style={{ display: 'grid', gap: 12 }}>
-              <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 12, border: '1px solid var(--admin-border)', borderRadius: 10, cursor: 'pointer' }}>
-                <input type="radio" name="publish-mode" checked={publishMode === 'now'} onChange={() => setPublishMode('now')} />
-                <span><strong>Publish Now</strong><small style={{ display: 'block', color: 'var(--admin-muted)', marginTop: 3 }}>Test तुरंत Students को दिखाई देगा।</small></span>
+              <label style={labelStyle}>Publish Date & Time (IST)
+                <input style={inputStyle} type="datetime-local" value={scheduledDateTime} onChange={event => setScheduledDateTime(event.target.value)} />
               </label>
-              <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 12, border: '1px solid var(--admin-border)', borderRadius: 10, cursor: 'pointer' }}>
-                <input type="radio" name="publish-mode" checked={publishMode === 'schedule'} onChange={() => setPublishMode('schedule')} />
-                <span><strong>Schedule Publish</strong><small style={{ display: 'block', color: 'var(--admin-muted)', marginTop: 3 }}>तय तारीख और समय पर Test अपने-आप publish होगा।</small></span>
-              </label>
-              {publishMode === 'schedule' && (
-                <label style={labelStyle}>Publish Date & Time (IST)
-                  <input style={inputStyle} type="datetime-local" value={scheduledDateTime} onChange={event => setScheduledDateTime(event.target.value)} />
-                </label>
-              )}
-              <p style={{ margin: 0, color: 'var(--admin-muted)', fontSize: 12 }}>Publish से पहले Questions, Approval और Total Marks की जाँच होगी। Schedule होने तक Test Students को नहीं दिखेगा।</p>
+              <p style={{ margin: 0, color: 'var(--admin-muted)', fontSize: 12 }}>Schedule सेव करने से पहले Questions, Approval और Total Marks की जाँच होगी। तय समय तक Test Students को नहीं दिखेगा।</p>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="tk-studio-secondary" onClick={() => setShowPublishOptions(false)} disabled={publishing}>Cancel</button>
-                <button type="button" className="tk-studio-primary" onClick={() => void confirmPublish()} disabled={publishing || checking}>{publishing ? 'Please wait...' : publishMode === 'now' ? 'Publish Now' : 'Schedule Publish'}</button>
+                <button type="button" className="tk-studio-primary" onClick={() => void confirmPublish('schedule')} disabled={publishing || checking}>{publishing ? 'Please wait...' : 'Verify & Schedule'}</button>
               </div>
             </div>
           </section>
