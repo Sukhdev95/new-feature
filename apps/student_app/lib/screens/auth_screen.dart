@@ -360,6 +360,21 @@ class _AuthScreenState extends State<AuthScreen> {
                   children: [
                     const SizedBox(height: 8),
 
+                    // एक Tap से Hindi और English भाषा बदलें।
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        onPressed: () {
+                          language.setLanguage(language.isHindi ? 'en' : 'hi');
+                        },
+                        icon: const Icon(Icons.translate_rounded),
+                        tooltip: language.text(
+                          hi: 'Switch to English',
+                          en: 'हिंदी में बदलें',
+                        ),
+                      ),
+                    ),
+
                     // Official TestKosh Brand Logo
                     Center(
                       child: Container(
