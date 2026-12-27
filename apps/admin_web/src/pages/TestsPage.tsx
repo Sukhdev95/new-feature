@@ -29,6 +29,7 @@ type TestRecord = {
   negative_marks: number
   price: number
   is_published: boolean
+  scheduled_publish_at?: string | null
   created_at?: string
 }
 
@@ -85,6 +86,9 @@ export default function TestsPage() {
   const [readiness, setReadiness] = useState<Readiness>(emptyReadiness)
   const [checking, setChecking] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [showPublishOptions, setShowPublishOptions] = useState(false)
+  const [publishMode, setPublishMode] = useState<'now' | 'schedule'>('now')
+  const [scheduledDateTime, setScheduledDateTime] = useState('')
   const [editForm, setEditForm] = useState({
     titleHi: '', titleEn: '', folder: '', year: '', shift: '',
     description: '', duration: '30', questions: '30', marks: '30',
@@ -336,28 +340,81 @@ export default function TestsPage() {
     await loadTests()
   }
 
+  function openScheduleOptions() {
+    setPublishMode('schedule')
+    setScheduledDateTime('')
+    setError('')
+    setNotice('')
+    setShowPublishOptions(true)
+  }
+
   async function togglePublish() {
+    if (!selectedTest || publishing || checking) return
+    if (!selectedTest.is_published) {
+      if (selectedTest.scheduled_publish_at) {
+        openScheduleOptions()
+      } else {
+        void confirmPublish('now')
+      }
+      return
+    }
+    setError('')
+    setNotice('')
+    setPublishing(true)
+    const { error: updateError } = await supabase.from('tests')
+      .update({ is_published: false, scheduled_publish_at: null })
+      .eq('id', selectedTest.id)
+    setPublishing(false)
+    if (updateError) {
+      setError(updateError.message)
+      return
+    }
+    setNotice('Test unpublished.')
+    await loadTests()
+  }
+
+  async function confirmPublish(mode: 'now' | 'schedule' = publishMode) {
     if (!selectedTest || publishing || checking) return
     setError('')
     setNotice('')
     setPublishing(true)
     try {
-      if (!selectedTest.is_published) {
-        const result = await checkReadiness(selectedTest, true)
-        setReadiness(result)
-        if (!result.ready) {
-          setError(`Publish नहीं हुआ। ${result.issues.join(' · ')}. सभी Questions की जरूरी जानकारी पूरी और Approved होना आवश्यक है।`)
+      const result = await checkReadiness(selectedTest, true)
+      setReadiness(result)
+      if (!result.ready) {
+        setError(`Publish नहीं हुआ। ${result.issues.join(' · ')}. सभी Questions की जरूरी जानकारी पूरी और Approved होना आवश्यक है।`)
+        return
+      }
+
+      let scheduledAt: string | null = null
+      if (mode === 'schedule') {
+        if (!scheduledDateTime) {
+          setError('Publish की तारीख और समय चुनें।')
           return
         }
+        // datetime-local value is interpreted explicitly as India Standard Time.
+        const parsed = new Date(`${scheduledDateTime}:00+05:30`)
+        if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+          setError('Schedule का समय वर्तमान समय से आगे होना चाहिए।')
+          return
+        }
+        scheduledAt = parsed.toISOString()
       }
+
       const { error: updateError } = await supabase.from('tests')
-        .update({ is_published: !selectedTest.is_published })
+        .update({
+          is_published: mode === 'now',
+          scheduled_publish_at: scheduledAt,
+        })
         .eq('id', selectedTest.id)
       if (updateError) {
         setError(updateError.message)
         return
       }
-      setNotice(selectedTest.is_published ? 'Test unpublished.' : 'Test successfully published.')
+      setShowPublishOptions(false)
+      setNotice(mode === 'now'
+        ? 'Test successfully published.'
+        : 'Test schedule हो गया। निर्धारित समय पर अपने-आप publish होगा।')
       await loadTests()
     } catch (publishError) {
       setError(publishError instanceof Error ? publishError.message : 'Publish के दौरान समस्या आई। कृपया दोबारा प्रयास करें।')
@@ -589,7 +646,7 @@ export default function TestsPage() {
               </div>
             ) : visibleTests.map(test => (
               <button key={test.id} type="button" className={`tk-studio-test ${selectedTestId === test.id ? 'active' : ''}`} onClick={() => { setSelectedTestId(test.id); setNotice(''); setError('') }}>
-                <div className="tk-studio-test-meta"><small>{categoryLabel(test.test_type)}</small><span className={`tk-studio-status ${test.is_published ? 'live' : ''}`}>{test.is_published ? 'PUBLISHED' : 'DRAFT'}</span></div>
+                <div className="tk-studio-test-meta"><small>{categoryLabel(test.test_type)}</small><span className={`tk-studio-status ${test.is_published ? 'live' : ''}`}>{test.is_published ? 'PUBLISHED' : test.scheduled_publish_at ? 'SCHEDULED' : 'DRAFT'}</span></div>
                 <strong>{test.title_hi || test.title_en || test.title}</strong>
                 <small>{test.original_exam_name ? `${test.original_exam_name}${test.original_exam_year ? ` · ${test.original_exam_year}` : ''}` : `${test.total_questions} Questions · ${test.duration_minutes} min`}</small>
               </button>
@@ -650,21 +707,57 @@ export default function TestsPage() {
                     Approved: {readiness.approved}/{selectedTest.total_questions} ·
                     Marks: {readiness.marks}/{selectedTest.total_marks}
                   </p>
+                  {selectedTest.scheduled_publish_at && !selectedTest.is_published && <p style={{ color: 'var(--tk-primary)', marginTop: 5 }}>Scheduled: {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(selectedTest.scheduled_publish_at))} IST · <button type="button" className="tk-studio-clear" onClick={() => { setPublishMode('schedule'); setScheduledDateTime(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(selectedTest.scheduled_publish_at!).getTime()).replace(' ', 'T')); setShowPublishOptions(true) }}>Change schedule</button></p>}
                   {readiness.ready
                     ? <p style={{ color: 'var(--tk-success-text)', marginTop: 5 }}>सभी Questions तैयार हैं। Test Publish किया जा सकता है।</p>
                     : <p style={{ marginTop: 5 }}>Publish के लिए सभी Questions Active और Approved होने चाहिए। Edit Question में Save करने पर जरूरी जानकारी की automatic validation होगी।</p>}
                   {readiness.issues.length > 0 && <small style={{ display: 'block', marginTop: 5, color: 'var(--admin-muted)' }}>{readiness.issues.join(' · ')}</small>}
                 </div>
                 <div className="tk-studio-actions">
-                  <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
-                    {publishing ? 'Please wait...' : selectedTest.is_published ? 'Unpublish Test' : <><ShieldCheck size={15} /> Publish Test</>}
-                  </button>
+                  {selectedTest.is_published ? (
+                    <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
+                      {publishing ? 'Please wait...' : 'Unpublish Test'}
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => selectedTest.scheduled_publish_at ? openScheduleOptions() : void confirmPublish('now')}>
+                        {publishing ? 'Please wait...' : selectedTest.scheduled_publish_at ? 'Manage Schedule' : <><ShieldCheck size={15} /> Verify & Publish</>}
+                      </button>
+                      {!selectedTest.scheduled_publish_at && (
+                        <button type="button" className="tk-studio-secondary" disabled={checking || publishing} onClick={openScheduleOptions}>
+                          <CalendarDays size={14} /> Schedule
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
               </section>
             </>
           )}
         </section>
       </section>
+
+      {showPublishOptions && selectedTest && (
+        <div className="tk-studio-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !publishing) setShowPublishOptions(false) }}>
+          <section className="tk-studio-modal" role="dialog" aria-modal="true" aria-labelledby="tk-studio-publish-title" style={{ maxWidth: 520 }}>
+            <div className="tk-studio-modal-head">
+              <div><div className="tk-studio-eyebrow">TEST PUBLICATION</div><h2 id="tk-studio-publish-title" style={{ margin: '4px 0 0' }}>Schedule Test</h2></div>
+              <button type="button" className="tk-studio-secondary" onClick={() => setShowPublishOptions(false)} disabled={publishing}><X size={15} /> Close</button>
+            </div>
+            {error && <div className="tk-studio-alert error">{error}</div>}
+            <div style={{ display: 'grid', gap: 12 }}>
+              <label style={labelStyle}>Publish Date & Time (IST)
+                <input style={inputStyle} type="datetime-local" value={scheduledDateTime} onChange={event => setScheduledDateTime(event.target.value)} />
+              </label>
+              <p style={{ margin: 0, color: 'var(--admin-muted)', fontSize: 12 }}>Schedule सेव करने से पहले Questions, Approval और Total Marks की जाँच होगी। तय समय तक Test Students को नहीं दिखेगा।</p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="tk-studio-secondary" onClick={() => setShowPublishOptions(false)} disabled={publishing}>Cancel</button>
+                <button type="button" className="tk-studio-primary" onClick={() => void confirmPublish('schedule')} disabled={publishing || checking}>{publishing ? 'Please wait...' : 'Verify & Schedule'}</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       {showCategoryPicker && (
         <div className="tk-studio-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowCategoryPicker(false) }}>

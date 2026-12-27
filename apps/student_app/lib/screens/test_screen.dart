@@ -202,6 +202,22 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
       if (!mounted) return;
 
+      final saved = await supabase.rpc('get_resumable_test_attempt');
+      if (!mounted) return;
+      if (saved != null && saved['test_id'].toString() == widget.testId) {
+        currentAttemptId = saved['attempt_id'].toString();
+        currentIdempotencyKey = currentAttemptId;
+        selectedAnswers.addAll(Map<String, String>.from(saved['saved_answers']));
+        markedForReview.addAll(List<String>.from(saved['review_ids']));
+        remainingSeconds = (saved['remaining_seconds'] as num).toInt();
+        _attemptStartedAt = DateTime.now().subtract(Duration(
+            seconds: widget.durationMinutes * 60 - remainingSeconds));
+        _testStopwatch..reset()..start();
+        setState(() => isAttemptReady = true);
+        startTimer();
+        return;
+      }
+
       // पुराने अधूरे Attempt को Cancel करके नया Attempt बनाएँ
       final response = await supabase.rpc(
         'start_fresh_test_attempt',

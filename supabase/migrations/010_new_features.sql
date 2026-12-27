@@ -67,16 +67,6 @@ BEGIN
     VALUES (p_question_id, v_user_id, p_reason, LEFT(v_clean_note, 500))
     RETURNING id INTO v_report_id;
 
-    UPDATE public.question_quality_reviews qr
-       SET review_status = 'pending',
-           review_note = COALESCE(
-               'Student report (' || p_reason || ')' ||
-               CASE WHEN v_clean_note IS NOT NULL THEN ': ' || LEFT(v_clean_note, 200) ELSE '' END,
-               qr.review_note
-           ),
-           updated_at = NOW()
-     WHERE qr.question_id = p_question_id;
-
     RETURN v_report_id;
 END;
 $$;

@@ -9,7 +9,7 @@ class LanguageService extends ChangeNotifier {
 
   static final LanguageService instance = LanguageService._();
 
-  Locale _locale = const Locale('hi');
+  Locale _locale = const Locale('en');
 
   Locale get locale => _locale;
 
@@ -21,7 +21,7 @@ class LanguageService extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final savedLanguage = prefs.getString('app_language') ?? 'hi';
+    final savedLanguage = prefs.getString('app_language') ?? 'en';
 
     _locale = Locale(savedLanguage == 'en' ? 'en' : 'hi');
   }

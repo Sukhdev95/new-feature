@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
 
+import 'dart:async';
 import 'home_screen.dart';
 
 // Firebase Push Notification Service
@@ -35,8 +36,40 @@ class _AuthScreenState extends State<AuthScreen> {
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
 
+  StreamSubscription<AuthState>? _authSub;
+  bool _googlePending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      if (!_googlePending || data.event != AuthChangeEvent.signedIn) return;
+      _googlePending = false;
+      await FcmService.instance.initialize();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => HomeScreen()),
+        (route) => false,
+      );
+    });
+  }
+
+  Future<void> _signInWithGoogle() async {
+    _googlePending = true;
+    try {
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'testkosh://login-callback/',
+      );
+    } catch (_) {
+      _googlePending = false;
+      if (mounted) _showMessage('Google login failed. Please try again.');
+    }
+  }
+
   @override
   void dispose() {
+    _authSub?.cancel();
     _nameController.dispose();
     _mobileController.dispose();
     _emailController.dispose();
@@ -360,6 +393,21 @@ class _AuthScreenState extends State<AuthScreen> {
                   children: [
                     const SizedBox(height: 8),
 
+                    // एक Tap से Hindi और English भाषा बदलें।
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        onPressed: () {
+                          language.setLanguage(language.isHindi ? 'en' : 'hi');
+                        },
+                        icon: const Icon(Icons.translate_rounded),
+                        tooltip: language.text(
+                          hi: 'Switch to English',
+                          en: 'हिंदी में बदलें',
+                        ),
+                      ),
+                    ),
+
                     // Official TestKosh Brand Logo
                     Center(
                       child: Container(
@@ -679,6 +727,13 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
 
                     const SizedBox(height: 20),
+
+                    OutlinedButton.icon(
+                      onPressed: _isLoading ? null : _signInWithGoogle,
+                      icon: const Icon(Icons.g_mobiledata, size: 30),
+                      label: const Text('Continue with Google'),
+                    ),
+                    const SizedBox(height: 12),
 
                     // Switch Login / Registration
                     Wrap(

@@ -13,6 +13,7 @@ const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 // Question Review History Audit Page
 const QuestionReviewHistoryPage = lazy(() => import('./pages/QuestionReviewHistoryPage'))
+const ReportedQuestionsPage = lazy(() => import('./pages/ReportedQuestionsPage'))
 // Global Question Review Queue
 const QuestionBankAdvanced = lazy(() => import('./pages/QuestionBankAdvanced'))
 
@@ -605,6 +606,10 @@ export default function App() {
     <span>Review History</span>
   </button>
 
+  <button className={`menu-item ${selectedPage === 'reports' ? 'active' : ''}`} onClick={() => setSelectedPage('reports')}>
+    <span>Reported Questions</span>
+  </button>
+
   {/* Logout */}
   <button className="logout-button" onClick={handleLogout}>
     <LogOut size={18} />
@@ -630,6 +635,8 @@ export default function App() {
                   ? 'Question Review Queue'
               : selectedPage === 'review-history'
                   ? 'Question Review History'
+              : selectedPage === 'reports'
+                  ? 'Reported Questions'
               : 'Dashboard'}
             </h2>  
           <p title="TestKosh Admin Panel">Admin Panel</p>
@@ -674,6 +681,8 @@ export default function App() {
         reviewMode={true}
         onComplete={() => void loadStats()}
       />
+    ) : selectedPage === 'reports' ? (
+      <ReportedQuestionsPage />
     ) : selectedPage === 'review-history' ? (
       <QuestionReviewHistoryPage />
     ) : (
