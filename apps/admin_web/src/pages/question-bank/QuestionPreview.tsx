@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { X, CheckCircle, ShieldAlert, Ban, ClipboardCheck } from 'lucide-react'
+import { X, CheckCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import type { Question, ReviewStatus, ReviewVerification } from './questionBank.types'
+import type { Question } from './questionBank.types'
 
 // Complete Question Preview Modal
 // =====================================================
@@ -9,16 +9,9 @@ import type { Question, ReviewStatus, ReviewVerification } from './questionBank.
 export default function QuestionPreview({
   question,
   onClose,
-  onReview,
-  onSaveVerification,
 }: {
   question: Question
   onClose: () => void
-  onReview: (
-    status: ReviewStatus,
-    verification?: ReviewVerification,
-  ) => Promise<boolean>
-  onSaveVerification: (verification: ReviewVerification, goNext: boolean) => Promise<boolean>
 }) {
 
   const [options, setOptions] = useState<
@@ -32,61 +25,6 @@ export default function QuestionPreview({
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [reviewLoading, setReviewLoading] = useState(false)
-  const [savingVerification, setSavingVerification] = useState(false)
-
-  // Admin Verification Checkboxes की Local State
-  const [verificationState, setVerificationState] = useState<{
-    questionId: string
-    value: ReviewVerification
-  }>(() => ({
-    questionId: question.id,
-    value: {
-      source_verified: question.source_verified,
-      answer_verified: question.answer_verified,
-      fact_verified: question.fact_verified,
-    },
-  }))
-
-  const verification: ReviewVerification =
-    verificationState.questionId === question.id
-      ? verificationState.value
-      : {
-          source_verified: question.source_verified,
-          answer_verified: question.answer_verified,
-          fact_verified: question.fact_verified,
-        }
-
-  const setVerification = (
-    updater:
-      | ReviewVerification
-      | ((previous: ReviewVerification) => ReviewVerification),
-  ) => {
-    setVerificationState(previous => {
-      const current =
-        previous.questionId === question.id
-          ? previous.value
-          : {
-              source_verified: question.source_verified,
-              answer_verified: question.answer_verified,
-              fact_verified: question.fact_verified,
-            }
-
-      return {
-        questionId: question.id,
-        value:
-          typeof updater === 'function'
-            ? updater(current)
-            : updater,
-      }
-    })
-  }
-
-  const allVerified =
-    verification.source_verified &&
-    verification.answer_verified &&
-    verification.fact_verified
-  
   // Options, Answer और Explanation Load करें
   useEffect(() => {
     let isMounted = true
@@ -163,53 +101,6 @@ export default function QuestionPreview({
       isMounted = false
     }
   }, [question.id])
-
-  async function handleSaveVerification(goNext: boolean): Promise<void> {
-    setSavingVerification(true)
-    setError('')
-    try {
-      const saved = await onSaveVerification(verification, goNext)
-      if (!saved) setError('Verification Save नहीं हुई। दोबारा प्रयास करें।')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification Save नहीं हुई।')
-    } finally {
-      setSavingVerification(false)
-    }
-  }
-
-  async function handleReview(status: ReviewStatus): Promise<boolean> {
-    if (status === 'approved' && !allVerified) {
-      setError(
-        'Approval से पहले Source, Answer और Fact तीनों Verify करना आवश्यक है।',
-      )
-      return false
-    }
-
-    setReviewLoading(true)
-    setError('')
-
-    try {
-      // Approval से पहले Verification को अलग DB write में Save करें।
-      // इससे Database Trigger पुराने persisted flags की भी पुष्टि कर सकता है।
-      if (status === 'approved') {
-        const saved = await onSaveVerification(verification, false)
-        if (!saved) {
-          setError('Verification Save नहीं हुई। Approval रोक दिया गया है।')
-          return false
-        }
-      }
-
-      const success = await onReview(status, verification)
-      return success
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Review Update नहीं हुआ।',
-      )
-      return false
-    } finally {
-      setReviewLoading(false)
-    }
-  }
 
   return (
     <div className="q-preview-overlay">
@@ -361,7 +252,7 @@ export default function QuestionPreview({
 
         {/* Source Metadata: Admin Only */}
         <div className="q-preview-section q-preview-source">
-          <h4><ShieldAlert size={16} /> Source Verification (Admin Only)</h4>
+          <h4>Source Details (Optional)</h4>
 
           <p>
             <strong>Source Name:</strong>{' '}
@@ -405,78 +296,6 @@ export default function QuestionPreview({
             </span>
           </div>
 
-          {/* Admin Verification Checklist */}
-          <div className="q-preview-section q-admin-verification">
-            <h4>
-              <ClipboardCheck size={17} />
-              Final Admin Verification
-            </h4>
-
-            <p>
-              Approval से पहले प्रत्येक बिंदु की वास्तविक Source से जाँच करें।
-            </p>
-
-            <label className="q-verification-item">
-              <input
-                type="checkbox"
-                checked={verification.source_verified}
-                onChange={event =>
-                  setVerification(previous => ({
-                    ...previous,
-                    source_verified: event.target.checked,
-                  }))
-                }
-                disabled={reviewLoading}
-              />
-              <span>
-                <strong>Source Verified</strong>
-                <small>दिया गया Source विश्वसनीय है और संबंधित जानकारी का समर्थन करता है।</small>
-              </span>
-            </label>
-
-            <label className="q-verification-item">
-              <input
-                type="checkbox"
-                checked={verification.answer_verified}
-                onChange={event =>
-                  setVerification(previous => ({
-                    ...previous,
-                    answer_verified: event.target.checked,
-                  }))
-                }
-                disabled={reviewLoading}
-              />
-              <span>
-                <strong>Answer Verified</strong>
-                <small>Correct Option को Source से मिलाकर जाँच लिया गया है।</small>
-              </span>
-            </label>
-
-            <label className="q-verification-item">
-              <input
-                type="checkbox"
-                checked={verification.fact_verified}
-                onChange={event =>
-                  setVerification(previous => ({
-                    ...previous,
-                    fact_verified: event.target.checked,
-                  }))
-                }
-                disabled={reviewLoading}
-              />
-              <span>
-                <strong>Fact Verified</strong>
-                <small>Question में दिए गए तथ्य की स्वतंत्र रूप से पुष्टि कर ली गई है।</small>
-              </span>
-            </label>
-
-            <p className={allVerified ? 'q-verification-complete' : 'q-verification-pending'}>
-              {allVerified
-                ? 'तीनों Verification पूरी हैं। Question Approval के लिए तैयार है।'
-                : 'तीनों Checkboxes Select होने के बाद ही Approval संभव होगा।'}
-            </p>
-          </div>
-
           {question.review_note && (
             <p>
               <strong>Previous Admin Note:</strong> {question.review_note}
@@ -497,54 +316,10 @@ export default function QuestionPreview({
           <span>Negative Marks: {question.negative_marks}</span>
         </div>
 
-        {/* Verification को Approval से अलग Save करने के Actions */}
-        <div className="q-preview-review-actions">
-          <button
-            type="button"
-            className="q-preview-save"
-            disabled={loading || reviewLoading || savingVerification}
-            onClick={() => void handleSaveVerification(false)}
-          >
-            {savingVerification ? 'Saving...' : 'Save Verification'}
-          </button>
-          <button
-            type="button"
-            className="q-preview-save"
-            disabled={loading || reviewLoading || savingVerification}
-            onClick={() => void handleSaveVerification(true)}
-          >
-            Save & Next Pending →
-          </button>
-        </div>
-
-        {/* Review Actions */}
-        <div className="q-preview-review-actions">
-          <button
-            type="button"
-            className="q-preview-approve"
-            disabled={loading || reviewLoading || savingVerification}
-            onClick={() => void handleReview('approved')}
-          >
-            <CheckCircle size={16} />
-            Approve
-          </button>
-
-          <button
-            type="button"
-            className="q-preview-reject"
-            disabled={loading || reviewLoading || savingVerification}
-            onClick={() => void handleReview('rejected')}
-          >
-            <Ban size={16} />
-            Reject
-          </button>
-        </div>
-
         <button
           type="button"
           className="q-preview-close"
           onClick={onClose}
-          disabled={reviewLoading || savingVerification}
         >
           Close
         </button>

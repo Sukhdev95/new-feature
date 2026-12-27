@@ -569,8 +569,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _welcomeCard(data, language),
                 const SizedBox(height: 16),
-                // Dashboard पर पूरे Subject Catalogue के बजाय साफ Quick Actions रखें।
+                // Quick Access को Welcome Card के तुरंत बाद रखें।
                 _quickStartCard(language),
+                const SizedBox(height: 14),
+                _continueLearningCard(language),
+                const SizedBox(height: 10),
+                _dailyStudyGoalCard(data, language),
+                const SizedBox(height: 10),
+                _weakSubjectsCard(language),
                 const SizedBox(height: 22),
                 _sectionTitle(
                   language.text(hi: 'आपकी Performance', en: 'Your Performance'),
@@ -633,6 +639,176 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // PYQ, MCQ Practice, Current Affairs और Daily Quiz के Quick Access Cards।
+  // Active Attempt resume अभी उपलब्ध नहीं है; यह Card Test Catalogue खोलता है।
+  Widget _continueLearningCard(dynamic language) {
+    return _homeActionCard(
+      icon: Icons.menu_book_rounded,
+      title: language.text(hi: 'पढ़ाई जारी रखें', en: 'Continue Learning'),
+      subtitle: language.text(
+        hi: 'अपने उपलब्ध टेस्ट और अभ्यास देखें।',
+        en: 'Explore your available tests and practice.',
+      ),
+      actionLabel: language.text(hi: 'टेस्ट देखें', en: 'View Tests'),
+      onTap: () => setState(() => selectedIndex = 2),
+    );
+  }
+
+  // आज Submit हुए Tests में हल किए गए प्रश्नों के आधार पर दैनिक लक्ष्य।
+  Widget _dailyStudyGoalCard(Map<String, dynamic> data, dynamic language) {
+    const dailyGoal = 30;
+    final completed = _toInt(data['today_questions']);
+    final progress = (completed / dailyGoal).clamp(0.0, 1.0);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: context.tk.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.tk.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.flag_rounded, color: context.tk.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  language.text(hi: 'आज का अध्ययन लक्ष्य', en: "Today's Study Goal"),
+                  style: TextStyle(
+                    color: context.tk.primary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Text(
+                '$completed / $dailyGoal',
+                style: TextStyle(
+                  color: context.tk.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: context.tk.border,
+              color: context.tk.accent,
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            completed >= dailyGoal
+                ? language.text(hi: 'आज का लक्ष्य पूरा हुआ!', en: "Today's goal completed!")
+                : language.text(
+                    hi: 'आज Submit किए गए टेस्ट में हल किए प्रश्न। लक्ष्य: 30 प्रश्न प्रतिदिन।',
+                    en: 'Questions attempted in tests submitted today. Daily target: 30 questions.',
+                  ),
+            style: TextStyle(color: context.tk.textSecondary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _weakSubjectsCard(dynamic language) {
+    return _homeActionCard(
+      icon: Icons.trending_down_rounded,
+      title: language.text(hi: 'कमज़ोर विषय', en: 'Weak Subjects'),
+      subtitle: language.text(
+        hi: 'कम Accuracy वाले विषय पहचानें और अभ्यास करें।',
+        en: 'Find subjects that need more practice.',
+      ),
+      actionLabel: language.text(hi: 'रिपोर्ट देखें', en: 'View Report'),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const PerformanceAnalyticsScreen(),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _homeActionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: context.tk.surface,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: context.tk.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: context.tk.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: context.tk.primary),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: context.tk.primary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: context.tk.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                actionLabel,
+                style: TextStyle(
+                  color: context.tk.accent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: context.tk.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _quickStartCard(dynamic language) {
     return Container(
       width: double.infinity,

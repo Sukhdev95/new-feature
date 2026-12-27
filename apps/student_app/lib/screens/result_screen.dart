@@ -320,8 +320,8 @@ class _ResultScreenState extends State<ResultScreen> {
     return Scaffold(
       backgroundColor: pageBackground,
       appBar: AppBar(
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
+        backgroundColor: tk.header,
+        foregroundColor: tk.onHeader,
         elevation: 0,
         title: Text(
           language.text(hi: 'टेस्ट परिणाम', en: 'Test Result'),
@@ -383,7 +383,7 @@ class _ResultScreenState extends State<ResultScreen> {
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: navy,
-                        foregroundColor: Colors.white,
+                        foregroundColor: tk.onPrimary,
                       ),
                     ),
                   ],
@@ -443,7 +443,9 @@ class _ResultScreenState extends State<ResultScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [navy, tk.primary],
+                      colors: Theme.of(context).brightness == Brightness.dark
+                          ? [tk.surfaceSoft, tk.surface]
+                          : [navy, tk.primary],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -477,8 +479,10 @@ class _ResultScreenState extends State<ResultScreen> {
                           hi: 'टेस्ट पूरा हुआ!',
                           en: 'Test Completed!',
                         ),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textPrimary
+                              : Colors.white,
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
                         ),
@@ -489,8 +493,10 @@ class _ResultScreenState extends State<ResultScreen> {
                           hi: 'टेस्ट पूरा करने के लिए बधाई',
                           en: 'Congratulations on completing the test',
                         ),
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textSecondary
+                              : Colors.white70,
                           fontSize: 12,
                         ),
                       ),
@@ -498,8 +504,10 @@ class _ResultScreenState extends State<ResultScreen> {
                       Text(
                         displayTitle,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? tk.textPrimary
+                              : Colors.white,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -513,7 +521,9 @@ class _ResultScreenState extends State<ResultScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? tk.surfaceSoft
+                                : Colors.white.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -521,8 +531,10 @@ class _ResultScreenState extends State<ResultScreen> {
                               result['test_type'].toString(),
                               language,
                             ),
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? tk.textPrimary
+                                  : Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.6,
@@ -941,7 +953,7 @@ class _ResultScreenState extends State<ResultScreen> {
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: navy,
-                      foregroundColor: Colors.white,
+                      foregroundColor: tk.onPrimary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),

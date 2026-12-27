@@ -54,7 +54,7 @@ type StudentSort = 'newest' | 'most_attempts' | 'name'
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<StudentFilter>('all')
+  const [filter, setFilter] = useState<StudentFilter>('attempted')
   const [accountFilter, setAccountFilter] = useState<AccountStatusFilter>('all')
   const [sortBy, setSortBy] = useState<StudentSort>('newest')
   const [loading, setLoading] = useState(true)

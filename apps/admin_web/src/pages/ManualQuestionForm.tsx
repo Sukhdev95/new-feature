@@ -192,21 +192,14 @@ export default function ManualQuestionForm({
       return
     }
 
-    try {
-      const sourceUrl = new URL(form.source_url.trim())
-      if (!['http:', 'https:'].includes(sourceUrl.protocol)) throw new Error('Invalid URL')
-    } catch {
-      setError('Valid HTTP/HTTPS Source URL भरें।')
-      return
-    }
-    if (!form.source_name.trim() || !form.source_title.trim()) {
-      setError('Source Name और Source Title अनिवार्य हैं।')
-      return
-    }
-
-    if (!form.source_name.trim() || !form.source_title.trim()) {
-      setError('Source Name और Source Title अनिवार्य हैं।')
-      return
+    if (form.source_url.trim()) {
+      try {
+        const sourceUrl = new URL(form.source_url.trim())
+        if (!['http:', 'https:'].includes(sourceUrl.protocol)) throw new Error('Invalid URL')
+      } catch {
+        setError('Source URL भरें तो वह valid HTTP/HTTPS link होना चाहिए।')
+        return
+      }
     }
 
     setSaving(true)
@@ -308,17 +301,17 @@ export default function ManualQuestionForm({
         if (mappingError) throw mappingError
       }
 
-      const { error: sourceError } = await supabase
-        .from('question_sources')
-        .insert({
+      const hasSourceDetails = Boolean(form.source_name.trim() || form.source_title.trim() || form.source_url.trim() || form.source_page.trim())
+      if (hasSourceDetails) {
+        const { error: sourceError } = await supabase.from('question_sources').insert({
           question_id: questionId,
           source_name: form.source_name.trim(),
           source_title: form.source_title.trim(),
           source_url: form.source_url.trim(),
           source_page: form.source_page.trim() || null,
         })
-
-      if (sourceError) throw sourceError
+        if (sourceError) throw sourceError
+      }
 
       const optionRows = options.map((option, index) => ({
         question_id: questionId,
@@ -563,14 +556,14 @@ export default function ManualQuestionForm({
             </section>
 
             <section style={sectionStyle}>
-              <h4>Source Details / स्रोत विवरण (Admin Only)</h4>
+              <h4>Source Details / स्रोत विवरण (Optional · Admin Only)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
-                {input('source_name', 'Source Name *', true)}
-                {input('source_title', 'Source Title *', true)}
-                {input('source_url', 'Source URL *', true, 'url')}
+                {input('source_name', 'Source Name')}
+                {input('source_title', 'Source Title')}
+                {input('source_url', 'Source URL', false, 'url')}
                 {input('source_page', 'Source Page / Section')}
               </div>
-              <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>Source details Admin verification के लिए हैं; ये Students को नहीं दिखाए जाते।</p>
+              <p style={{ color: 'var(--admin-muted)', fontSize: 12 }}>Source details देना वैकल्पिक है।</p>
             </section>
 
             <section style={sectionStyle}>

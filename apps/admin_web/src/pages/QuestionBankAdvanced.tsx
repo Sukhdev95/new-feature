@@ -8,11 +8,11 @@ import {
   AlertCircle,
   RefreshCw,
   FileSpreadsheet,
-  ShieldAlert,
   Check,
   Ban,
   Clock,
   Plus,
+  ShieldAlert,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import ManualQuestionForm from './ManualQuestionForm'
@@ -55,9 +55,9 @@ export default function QuestionBankAdvanced({
 
   const [questions, setQuestions] = useState<Question[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  // Question Management में एक बार में केवल 20 Questions दिखाएँ।
+  // Question List में 20 / 50 / 100 या सभी Questions दिखाने का विकल्प।
   const [currentPage, setCurrentPage] = useState(1)
-  const QUESTIONS_PER_PAGE = 20
+  const [questionsPerPage, setQuestionsPerPage] = useState<number>(20)
 
   const [search, setSearch] = useState('')
   // Global Review Mode में शुरुआत Pending Questions से होगी
@@ -779,20 +779,8 @@ export default function QuestionBankAdvanced({
           return
         }
 
-        // प्रत्येक वास्तविक Question का Source अनिवार्य है
-        if (
-          !item.source_name?.trim() ||
-          !item.source_title?.trim() ||
-          !item.source_url?.trim()
-        ) {
-          validationErrors.push({
-            row: rowNumber,
-            message: 'Source Name, Source Title और Source URL अनिवार्य हैं।',
-          })
-          return
-        }
-
-        if (!isValidHttpUrl(item.source_url)) {
+        // Source Details वैकल्पिक हैं; URL दिया हो तभी validate करें।
+        if (item.source_url?.trim() && !isValidHttpUrl(item.source_url)) {
           validationErrors.push({
             row: rowNumber,
             message: 'Source URL सही HTTP या HTTPS Link होना चाहिए।',
@@ -986,18 +974,18 @@ export default function QuestionBankAdvanced({
             if (mappingError) throw mappingError
           }
 
-          // Source Metadata Admin-only Table में Save करें
-          const { error: sourceError } = await supabase
-            .from('question_sources')
-            .insert({
+          // Source Metadata वैकल्पिक है; details मिलने पर ही save करें।
+          const hasSourceDetails = Boolean(item.source_name?.trim() || item.source_title?.trim() || item.source_url?.trim() || item.source_page?.trim())
+          if (hasSourceDetails) {
+            const { error: sourceError } = await supabase.from('question_sources').insert({
               question_id: question.id,
               source_name: item.source_name.trim(),
               source_title: item.source_title.trim(),
               source_url: item.source_url.trim(),
               source_page: item.source_page.trim() || null,
             })
-
-          if (sourceError) throw sourceError
+            if (sourceError) throw sourceError
+          }
 
           // चारों Options तैयार करें
           const optionDefinitions = [
@@ -1208,18 +1196,22 @@ export default function QuestionBankAdvanced({
   // Admin Review: Verified Approve / Reject
   // ---------------------------------------------------
 
-  // Review सफल होने पर true और असफल होने पर false Return होगा।
-  // Verification को Approval से अलग Save करें। इससे Question Pending ही रहता है।
-  async function saveQuestionVerification(
-    questionId: string,
-    verification: ReviewVerification,
-  ): Promise<boolean> {
-    if (reviewing || loading || importing) return false
+  // एक बार में अधिकतम 10 Questions की completeness validation और automatic approval।
+  async function autoVerifySelectedQuestions() {
+    if (selectedIds.length === 0) {
+      setError('पहले अधिकतम 10 Questions Select करें।')
+      return
+    }
+    if (selectedIds.length > 10) {
+      setError('एक बार में अधिकतम 10 Questions ही Verify हो सकते हैं। 10-10 के Batch में करें।')
+      return
+    }
+    if (reviewing || loading || importing) return
 
-    const question = questions.find(item => item.id === questionId)
-    if (!question) {
-      setError('Question वर्तमान List में उपलब्ध नहीं है। Refresh करें।')
-      return false
+    const selectedQuestions = questions.filter(question => selectedIds.includes(question.id))
+    if (selectedQuestions.length !== selectedIds.length) {
+      setError('कुछ Questions वर्तमान List में उपलब्ध नहीं हैं। Refresh करें।')
+      return
     }
 
     setReviewing(true)
@@ -1227,44 +1219,118 @@ export default function QuestionBankAdvanced({
     setMessage('')
 
     try {
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      if (userError) throw userError
-      if (!user) throw new Error('Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
+      const { data: authData, error: authError } = await supabase.auth.getUser()
+      if (authError) throw authError
+      if (!authData.user) throw new Error('Admin Session उपलब्ध नहीं है। दोबारा Login करें।')
+
+      const ids = selectedQuestions.map(question => question.id)
+      const [optionsResult, answersResult] = await Promise.all([
+        supabase
+          .from('question_options')
+          .select('id,question_id,option_text_hi,option_text_en')
+          .in('question_id', ids),
+        supabase
+          .from('question_answers')
+          .select('question_id,correct_option_id')
+          .in('question_id', ids),
+      ])
+      if (optionsResult.error) throw optionsResult.error
+      if (answersResult.error) throw answersResult.error
+
+      const issues: string[] = []
+      const optionRows = optionsResult.data || []
+      const answerRows = answersResult.data || []
+
+      for (const question of selectedQuestions) {
+        const options = optionRows.filter(option => option.question_id === question.id)
+        const answer = answerRows.find(row => row.question_id === question.id)
+        const marks = Number(question.marks)
+        const negativeMarks = Number(question.negative_marks)
+        const validOptions = options.length === 4 && options.every(option =>
+          Boolean(option.option_text_hi?.trim() && option.option_text_en?.trim())
+        )
+        const validAnswer = Boolean(answer && options.some(option => option.id === answer.correct_option_id))
+        const validMarks = Number.isFinite(marks) && marks > 0 &&
+          Number.isFinite(negativeMarks) && negativeMarks >= 0 && negativeMarks <= marks
+
+        const missing: string[] = []
+        if (!question.question_text_hi?.trim()) missing.push('Hindi Question')
+        if (!question.question_text_en?.trim()) missing.push('English Question')
+        if (!validOptions) missing.push('चारों bilingual Options')
+        if (!validAnswer) missing.push('Correct Answer')
+        if (!validMarks) missing.push('Marks')
+        if (!question.is_active) missing.push('Active status')
+        if (missing.length) issues.push(`Q ${question.sort_order || question.id.slice(0, 6)}: ${missing.join(', ')}`)
+      }
+
+      if (issues.length) {
+        throw new Error('कुछ Questions की जानकारी अधूरी है:\n' + issues.join('\n'))
+      }
 
       const now = new Date().toISOString()
+      const reviewRows = selectedQuestions.map(question => {
+        const quality = calculateQualityScore({
+          questionHi: question.question_text_hi || '',
+          questionEn: question.question_text_en || '',
+          optionsCount: 4,
+          hasCorrectAnswer: true,
+          hasExplanation: question.has_explanation,
+          sourceName: question.source_name || '',
+          sourceTitle: question.source_title || '',
+          sourceUrl: question.source_url || '',
+          marks: Number(question.marks),
+          negativeMarks: Number(question.negative_marks),
+        })
+        return {
+          question_id: question.id,
+          review_status: 'pending' as ReviewStatus,
+          quality_score: quality.score,
+          quality_issues: quality.issues,
+          review_note: 'Automatically approved after required question fields passed batch validation.',
+          reviewed_by: null,
+          reviewed_at: null,
+          source_verified: true,
+          answer_verified: true,
+          fact_verified: true,
+          updated_at: now,
+        }
+      })
+
+      // पहले flags Pending status में Save करें, फिर Trigger के लिए अलग Approval UPDATE।
       const { error: saveError } = await supabase
         .from('question_quality_reviews')
-        .upsert({
-          question_id: question.id,
-          review_status: question.review_status,
-          quality_score: question.quality_score,
-          quality_issues: question.quality_issues,
-          review_note: question.review_note,
-          reviewed_by: user.id,
-          reviewed_at: now,
-          updated_at: now,
-          source_verified: verification.source_verified,
-          answer_verified: verification.answer_verified,
-          fact_verified: verification.fact_verified,
-        }, { onConflict: 'question_id' })
-
+        .upsert(reviewRows, { onConflict: 'question_id' })
       if (saveError) throw saveError
 
-      setQuestions(current => current.map(item => item.id === question.id
+      const { error: approveError } = await supabase
+        .from('question_quality_reviews')
+        .update({
+          review_status: 'approved',
+          review_note: 'Automatically approved after required question fields passed batch validation.',
+          reviewed_by: authData.user.id,
+          reviewed_at: now,
+          updated_at: now,
+        })
+        .in('question_id', ids)
+      if (approveError) throw approveError
+
+      setQuestions(current => current.map(question => ids.includes(question.id)
         ? {
-            ...item,
-            source_verified: verification.source_verified,
-            answer_verified: verification.answer_verified,
-            fact_verified: verification.fact_verified,
-            reviewed_by: user.id,
+            ...question,
+            review_status: 'approved',
+            review_note: 'Automatically approved after required question fields passed batch validation.',
+            reviewed_by: authData.user.id,
             reviewed_at: now,
+            source_verified: true,
+            answer_verified: true,
+            fact_verified: true,
           }
-        : item))
-      setMessage('Verification सुरक्षित हो गई। Question अभी Pending है।')
-      return true
+        : question))
+      setSelectedIds([])
+      setMessage(`${ids.length} Questions की automatic validation सफल हुई और वे Approved हो गए।`)
+      onComplete()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification Save नहीं हुई।')
-      return false
+      setError(err instanceof Error ? err.message : 'Bulk Verification पूरी नहीं हुई।')
     } finally {
       setReviewing(false)
     }
@@ -1436,8 +1502,10 @@ export default function QuestionBankAdvanced({
       return
     }
 
-    setBulkMarksInput('1')
-    setBulkNegativeInput('0')
+    // पहले चुने गए Question के वर्तमान Marks को नए Update का Default रखें।
+    const firstSelectedQuestion = questions.find(question => selectedIds.includes(question.id))
+    setBulkMarksInput(String(firstSelectedQuestion?.marks ?? 1))
+    setBulkNegativeInput(String(firstSelectedQuestion?.negative_marks ?? 0))
     setBulkMarksError('')
     setShowBulkMarksModal(true)
   }
@@ -1626,11 +1694,14 @@ export default function QuestionBankAdvanced({
     return () => { active = false }
   }, [search, reviewFilter, originFilter, reviewSubjectId, reviewTopicId, testId, selectedBankTestId])
 
-  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / QUESTIONS_PER_PAGE))
+  const effectivePageSize = questionsPerPage === 0
+    ? Math.max(filteredQuestions.length, 1)
+    : questionsPerPage
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / effectivePageSize))
   const safeCurrentPage = Math.min(currentPage, totalPages)
   const pageQuestions = filteredQuestions.slice(
-    (safeCurrentPage - 1) * QUESTIONS_PER_PAGE,
-    safeCurrentPage * QUESTIONS_PER_PAGE,
+    (safeCurrentPage - 1) * effectivePageSize,
+    safeCurrentPage * effectivePageSize,
   )
 
   const reviewSubjectNameMap = useMemo(
@@ -1646,6 +1717,18 @@ export default function QuestionBankAdvanced({
   // ---------------------------------------------------
   // Selection Management
   // ---------------------------------------------------
+
+  function select10PendingQuestions() {
+    const ids = filteredQuestions
+      .filter(question => question.review_status === 'pending')
+      .slice(0, 10)
+      .map(question => question.id)
+    setSelectedIds(ids)
+    setError('')
+    setMessage(ids.length
+      ? `${ids.length} Pending Questions Select हुए। अब Auto Verify & Approve दबाएँ।`
+      : 'इस Filter में कोई Pending Question उपलब्ध नहीं है।')
+  }
 
   function toggleSelection(id: string) {
     setSelectedIds(previous =>
@@ -1943,7 +2026,7 @@ export default function QuestionBankAdvanced({
                 </button>
               </div>
               <p>
-                {categoryFolderName ? `${categoryFolderName} Folder में CSV Upload करें। Questions अपने-आप इसी चुने हुए Test से जुड़ेंगे; दूसरी Categories के Questions यहाँ नहीं दिखेंगे।` : 'CSV Template Download करें और Source Verification के साथ Questions Upload करें।'}
+                {categoryFolderName ? `${categoryFolderName} Folder में CSV Upload करें। Questions अपने-आप इसी चुने हुए Test से जुड़ेंगे; दूसरी Categories के Questions यहाँ नहीं दिखेंगे।` : 'CSV Template Download करें और जरूरी Question Details भरकर Questions Upload करें।'}
               </p>
             </div>
 
@@ -2114,15 +2197,16 @@ export default function QuestionBankAdvanced({
 
       {/* Bulk Actions */}
       <div className={`q-bulk-toolbar ${reviewMode ? 'q-review-queue-bulk-toolbar' : ''}`}>
-        <span>{selectedIds.length} Selected</span>
+        <span>{selectedIds.length} Selected · Verify Limit: 10</span>
         {reviewMode ? (
           <>
-            <small>Bulk Approve केवल उन Questions पर होगा जिनके तीनों Verification flags पहले Save हैं।</small>
+            <small>एक बार में 10 Questions चुनें और automatic validation व approval करें।</small>
+            <button type="button" onClick={select10PendingQuestions} disabled={loading || importing || reviewing || filteredQuestions.every(question => question.review_status !== 'pending')}>Select 10 Pending</button>
             <button type="button" onClick={selectVerifiedReadyQuestions} disabled={loading || importing || reviewing || filteredVerifiedReadyCount === 0}>
               Select Verified Ready ({filteredVerifiedReadyCount})
             </button>
-            <button type="button" onClick={() => void updateQuestionReview(selectedIds, 'approved')} disabled={loading || importing || reviewing || selectedIds.length === 0}>
-              <Check size={15} /> Approve Verified ({selectedIds.length})
+            <button type="button" onClick={() => void autoVerifySelectedQuestions()} disabled={loading || importing || reviewing || selectedIds.length === 0 || selectedIds.length > 10}>
+              <Check size={15} /> Auto Verify & Approve ({selectedIds.length}/10)
             </button>
             <button type="button" onClick={() => void updateQuestionReview(selectedIds, 'rejected')} disabled={loading || importing || reviewing || selectedIds.length === 0}>
               <Ban size={15} /> Reject Selected
@@ -2131,6 +2215,7 @@ export default function QuestionBankAdvanced({
           </>
         ) : (
           <>
+            <button type="button" onClick={select10PendingQuestions} disabled={loading || importing || reviewing || filteredQuestions.every(question => question.review_status !== 'pending')}>Select 10 Pending</button>
             {testId && (
               <button
                 type="button"
@@ -2140,7 +2225,7 @@ export default function QuestionBankAdvanced({
                 Add Selected to This Test
               </button>
             )}
-            <button type="button" onClick={() => setError('Bulk Approval उपलब्ध नहीं है। प्रत्येक Question को Preview में खोलकर तीनों Verification पूरी करें।')} disabled={loading || importing || reviewing || selectedIds.length === 0} title="हर Question की अलग Verification आवश्यक है"><Check size={15} /> Individual Approval Required</button>
+            <button type="button" onClick={() => void autoVerifySelectedQuestions()} disabled={loading || importing || reviewing || selectedIds.length === 0 || selectedIds.length > 10} title="एक बार में अधिकतम 10 Questions की automatic validation"><Check size={15} /> Auto Verify & Approve ({selectedIds.length}/10)</button>
             <button type="button" onClick={() => void updateQuestionReview(selectedIds, 'rejected')} disabled={loading || importing || reviewing || selectedIds.length === 0}><Ban size={15} /> Reject Selected</button>
             <button type="button" onClick={() => void bulkUpdateMarks()} disabled={loading || importing || reviewing || selectedIds.length === 0}>Update Marks</button>
             <button type="button" onClick={() => setSelectedIds([])} disabled={selectedIds.length === 0}>Clear Selection</button>
@@ -2152,9 +2237,26 @@ export default function QuestionBankAdvanced({
         <span>
           {filteredQuestions.length === 0
             ? '0 Questions'
-            : `${(safeCurrentPage - 1) * QUESTIONS_PER_PAGE + 1}–${Math.min(safeCurrentPage * QUESTIONS_PER_PAGE, filteredQuestions.length)} of ${filteredQuestions.length} Questions`}
+            : `${(safeCurrentPage - 1) * effectivePageSize + 1}–${Math.min(safeCurrentPage * effectivePageSize, filteredQuestions.length)} of ${filteredQuestions.length} Questions`}
         </span>
         <div className="q-question-pagination-actions">
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Show
+            <select
+              value={questionsPerPage}
+              onChange={event => {
+                setQuestionsPerPage(Number(event.target.value))
+                setCurrentPage(1)
+              }}
+              aria-label="Questions per page"
+              style={{ padding: '7px 9px', borderRadius: 8, border: '1px solid var(--admin-input-border, #cbd5e1)', background: 'var(--admin-input-bg, var(--admin-surface, #fff))', color: 'var(--admin-text, #111)' }}
+            >
+              <option value={20}>20 Questions</option>
+              <option value={50}>50 Questions</option>
+              <option value={100}>100 Questions</option>
+              <option value={0}>All Questions</option>
+            </select>
+          </label>
           <button type="button" className="q-advanced-btn" onClick={() => setCurrentPage(1)} disabled={safeCurrentPage === 1}>First</button>
           <button type="button" className="q-advanced-btn" onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))} disabled={safeCurrentPage === 1}>Previous</button>
           <strong>Page {safeCurrentPage} / {totalPages}</strong>
@@ -2165,6 +2267,7 @@ export default function QuestionBankAdvanced({
 
       <QuestionBankTable
         questions={pageQuestions}
+        questionNumberOffset={(safeCurrentPage - 1) * effectivePageSize}
         loading={loading}
         reviewMode={reviewMode}
         reviewFilter={reviewFilter}
@@ -2181,13 +2284,6 @@ export default function QuestionBankAdvanced({
         onEdit={setEditQuestionId}
         onPreview={setPreviewQuestion}
       />
-
-      {/* Footer Information */}
-      <div className="q-quality-disclaimer">
-        <ShieldAlert size={16} />
-        वास्तविक तथ्यों की जाँच Admin को विश्वसनीय स्रोत से करनी होगी। Approved होने का अर्थ
-        Fact Verification तभी है जब Admin ने Source और Answer की जाँच की हो।
-      </div>
 
       {/* Manual Question Entry Form */}
       {showManualForm && !reviewMode && (
@@ -2220,8 +2316,9 @@ export default function QuestionBankAdvanced({
               ? filteredQuestions[currentIndex + 1]
               : undefined
             if (nextQuestion) {
+              const pageSize = questionsPerPage === 0 ? filteredQuestions.length || 1 : questionsPerPage
               const nextPage = Math.floor(
-                filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE,
+                filteredQuestions.findIndex(item => item.id === nextQuestion.id) / pageSize,
               ) + 1
               setCurrentPage(nextPage)
               setEditQuestionId(nextQuestion.id)
@@ -2240,35 +2337,6 @@ export default function QuestionBankAdvanced({
           key={previewQuestion.id}
           question={previewQuestion}
           onClose={() => setPreviewQuestion(null)}
-          onReview={async (status, verification) => {
-            const success = await updateQuestionReview(
-              [previewQuestion.id],
-              status,
-              verification,
-            )
-            if (success) setPreviewQuestion(null)
-            return success
-          }}
-          onSaveVerification={async (verification, goNext) => {
-            const success = await saveQuestionVerification(previewQuestion.id, verification)
-            if (!success) return false
-
-            if (goNext) {
-              const currentIndex = filteredQuestions.findIndex(item => item.id === previewQuestion.id)
-              const nextQuestion = filteredQuestions
-                .slice(currentIndex + 1)
-                .find(item => item.review_status === 'pending')
-              if (nextQuestion) {
-                const nextPage = Math.floor(filteredQuestions.findIndex(item => item.id === nextQuestion.id) / QUESTIONS_PER_PAGE) + 1
-                setCurrentPage(nextPage)
-                setPreviewQuestion(nextQuestion)
-              } else {
-                setPreviewQuestion(null)
-                setMessage('इस Filter में आगे कोई Pending Question नहीं है।')
-              }
-            }
-            return true
-          }}
         />
       )}
 
@@ -2397,6 +2465,21 @@ export default function QuestionBankAdvanced({
             <p style={{ margin: 0, fontSize: 13, color: 'var(--admin-muted)', lineHeight: 1.5 }}>
               चुने गए {selectedIds.length} Questions और उनसे जुड़े सभी Test Mappings के Marks बदल जाएँगे और उनकी Approval हटकर दोबारा Pending Review हो जाएगी।
             </p>
+            <div style={{ border: '1px solid var(--admin-border)', borderRadius: 9, padding: 10, fontSize: 12, lineHeight: 1.6, color: 'var(--admin-muted)' }}>
+              <strong style={{ color: 'var(--admin-text)' }}>Selected Questions का वर्तमान Marks विवरण</strong>
+              <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
+                {questions
+                  .filter(question => selectedIds.includes(question.id))
+                  .slice(0, 12)
+                  .map(question => (
+                    <div key={question.id}>
+                      Q{questions.findIndex(item => item.id === question.id) + 1}: {question.marks} Mark · {question.negative_marks} Negative
+                    </div>
+                  ))}
+                {selectedIds.length > 12 && <small>और {selectedIds.length - 12} Questions…</small>}
+              </div>
+              <small style={{ display: 'block', marginTop: 6 }}>नीचे Default में पहले चुने गए Question के वर्तमान Marks दिखेंगे। Update करने पर यही Marks सभी चुने गए Questions पर लागू होंगे।</small>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Marks *

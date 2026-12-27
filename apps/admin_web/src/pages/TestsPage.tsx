@@ -84,6 +84,7 @@ export default function TestsPage() {
   const [error, setError] = useState('')
   const [readiness, setReadiness] = useState<Readiness>(emptyReadiness)
   const [checking, setChecking] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [editForm, setEditForm] = useState({
     titleHi: '', titleEn: '', folder: '', year: '', shift: '',
     description: '', duration: '30', questions: '30', marks: '30',
@@ -176,15 +177,12 @@ export default function TestsPage() {
     let reviews: Array<{
       question_id: string
       review_status: string
-      source_verified: boolean
-      answer_verified: boolean
-      fact_verified: boolean
     }> = []
 
     if (ids.length) {
       const { data, error: reviewError } = await supabase
         .from('question_quality_reviews')
-        .select('question_id, review_status, source_verified, answer_verified, fact_verified')
+        .select('question_id, review_status')
         .in('question_id', ids)
       if (reviewError) {
         if (!silent) {
@@ -197,14 +195,14 @@ export default function TestsPage() {
     }
 
     const approvedIds = new Set(reviews
-      .filter(row => row.review_status === 'approved' && row.source_verified && row.answer_verified && row.fact_verified)
+      .filter(row => row.review_status === 'approved')
       .map(row => row.question_id))
     const active = ids.length
     const approved = approvedIds.size
     const mappedMarks = activeRows.reduce((sum, row) => sum + Number(row.marks ?? 0), 0)
     const issues: string[] = []
     if (active !== Number(test.total_questions)) issues.push(`Active Questions ${active}/${test.total_questions}`)
-    if (approved !== Number(test.total_questions)) issues.push(`Verified & Approved Questions ${approved}/${test.total_questions}`)
+    if (approved !== Number(test.total_questions)) issues.push(`Approved Questions ${approved}/${test.total_questions}`)
     if (mappedMarks !== Number(test.total_marks)) issues.push(`Mapped Marks ${mappedMarks}/${test.total_marks}`)
 
     const result = {
@@ -219,7 +217,6 @@ export default function TestsPage() {
     if (!silent) {
       setChecking(false)
       setError('')
-      setNotice('Verification status updated.')
     }
     return result
   }
@@ -340,29 +337,33 @@ export default function TestsPage() {
   }
 
   async function togglePublish() {
-    if (!selectedTest) return
+    if (!selectedTest || publishing || checking) return
     setError('')
     setNotice('')
-    if (!selectedTest.is_published) {
-      try {
-        const result = await checkReadiness(selectedTest)
+    setPublishing(true)
+    try {
+      if (!selectedTest.is_published) {
+        const result = await checkReadiness(selectedTest, true)
+        setReadiness(result)
         if (!result.ready) {
-          setError(`Publish blocked: ${result.issues.join(' · ')}. हर Question की Source, Answer और Fact Verification के बाद Approval आवश्यक है।`)
+          setError(`Publish नहीं हुआ। ${result.issues.join(' · ')}. सभी Questions की जरूरी जानकारी पूरी और Approved होना आवश्यक है।`)
           return
         }
-      } catch {
+      }
+      const { error: updateError } = await supabase.from('tests')
+        .update({ is_published: !selectedTest.is_published })
+        .eq('id', selectedTest.id)
+      if (updateError) {
+        setError(updateError.message)
         return
       }
+      setNotice(selectedTest.is_published ? 'Test unpublished.' : 'Test successfully published.')
+      await loadTests()
+    } catch (publishError) {
+      setError(publishError instanceof Error ? publishError.message : 'Publish के दौरान समस्या आई। कृपया दोबारा प्रयास करें।')
+    } finally {
+      setPublishing(false)
     }
-    const { error: updateError } = await supabase.from('tests')
-      .update({ is_published: !selectedTest.is_published })
-      .eq('id', selectedTest.id)
-    if (updateError) {
-      setError(updateError.message)
-      return
-    }
-    setNotice(selectedTest.is_published ? 'Test unpublished.' : 'Test published successfully.')
-    await loadTests()
   }
 
   async function duplicateSelectedTest(source: TestRecord) {
@@ -630,7 +631,7 @@ export default function TestsPage() {
 
               <div className="tk-studio-question-heading">
                 <h3>{categoryLabel(selectedTest.test_type)} Question Folder</h3>
-                <span style={{ color: 'var(--admin-muted)', fontSize: 11 }}>इसी Category के Questions · CSV · Manual Entry · Preview · Review</span>
+                <span style={{ color: 'var(--admin-muted)', fontSize: 11 }}>इसी Category के Questions · CSV · Manual Entry · Preview · Edit & Save</span>
               </div>
               <QuestionBankAdvanced
                 key={selectedTest.id}
@@ -643,23 +644,20 @@ export default function TestsPage() {
 
               <section className="tk-studio-publish">
                 <div>
-                  <h3><ShieldCheck size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Verification & Publish</h3>
+                  <h3><ShieldCheck size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />Publish Test</h3>
                   <p>
                     Active: {readiness.active}/{selectedTest.total_questions} ·
                     Approved: {readiness.approved}/{selectedTest.total_questions} ·
                     Marks: {readiness.marks}/{selectedTest.total_marks}
                   </p>
                   {readiness.ready
-                    ? <p style={{ color: 'var(--tk-success-text)', marginTop: 5 }}>सभी Questions की Source, Answer और Fact Verification पूरी है। Publish के लिए तैयार।</p>
-                    : <p style={{ marginTop: 5 }}>Publish के लिए सभी Questions Active और individually Approved होने चाहिए; तीनों verification flags अनिवार्य हैं।</p>}
+                    ? <p style={{ color: 'var(--tk-success-text)', marginTop: 5 }}>सभी Questions तैयार हैं। Test Publish किया जा सकता है।</p>
+                    : <p style={{ marginTop: 5 }}>Publish के लिए सभी Questions Active और Approved होने चाहिए। Edit Question में Save करने पर जरूरी जानकारी की automatic validation होगी।</p>}
                   {readiness.issues.length > 0 && <small style={{ display: 'block', marginTop: 5, color: 'var(--admin-muted)' }}>{readiness.issues.join(' · ')}</small>}
                 </div>
                 <div className="tk-studio-actions">
-                  <button type="button" className="tk-studio-secondary" disabled={checking} onClick={() => void checkReadiness(selectedTest)}>
-                    <RefreshCw size={14} /> {checking ? 'Checking...' : 'Check'}
-                  </button>
-                  <button type="button" className="tk-studio-primary" disabled={checking || (!selectedTest.is_published && !readiness.ready)} onClick={() => void togglePublish()}>
-                    {selectedTest.is_published ? 'Unpublish Test' : <><Send size={15} /> Publish Test</>}
+                  <button type="button" className="tk-studio-primary" disabled={checking || publishing} onClick={() => void togglePublish()}>
+                    {publishing ? 'Please wait...' : selectedTest.is_published ? 'Unpublish Test' : <><ShieldCheck size={15} /> Publish Test</>}
                   </button>
                 </div>
               </section>

@@ -31,9 +31,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   String _timeframe = 'all'; // 'weekly' | 'monthly' | 'all'
   String _rankingMetric = 'marks'; // 'marks' | 'accuracy'
   String? _selectedTestId;
+  String _leaderboardScope = 'overall';
+  String? _selectedSubjectId;
+  String? _selectedExamName;
   String _searchQuery = '';
 
   List<Map<String, dynamic>> _availableTests = [];
+  List<Map<String, dynamic>> _availableSubjects = [];
+  List<String> _availableExamNames = [];
   List<_LeaderboardEntry> _entries = [];
 
   Color get navy => context.tk.primary;
@@ -55,8 +60,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   Future<void> _loadInitialData() async {
     await Future.wait([
       _loadPublishedTests(),
-      _loadLeaderboard(),
+      _loadFilterOptions(),
     ]);
+    await _loadLeaderboard();
   }
 
   Future<void> _loadPublishedTests() async {
@@ -104,7 +110,43 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     }
   }
 
+  Future<void> _loadFilterOptions() async {
+    try {
+      final subjects = await _supabase.from('subjects')
+          .select('id, name, name_hi, name_en').eq('is_active', true)
+          .order('sort_order').limit(200);
+      final exams = await _supabase.from('tests')
+          .select('original_exam_name').eq('is_published', true)
+          .not('original_exam_name', 'is', null).limit(500);
+      final names = <String>{};
+      for (final row in exams as List) {
+        final name = (row as Map)['original_exam_name']?.toString().trim() ?? '';
+        if (name.isNotEmpty) names.add(name);
+      }
+      if (!mounted) return;
+      setState(() {
+        _availableSubjects = (subjects as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _availableExamNames = names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      });
+    } catch (error) {
+      debugPrint('LEADERBOARD FILTER OPTIONS ERROR: $error');
+    }
+  }
+
+  String _localizedSubjectName(Map<String, dynamic> subject, LanguageService language) {
+    final hi = subject['name_hi']?.toString().trim() ?? '';
+    final en = subject['name_en']?.toString().trim() ?? '';
+    final fallback = subject['name']?.toString().trim() ?? '';
+    return language.isHindi ? (hi.isNotEmpty ? hi : (fallback.isNotEmpty ? fallback : en))
+        : (en.isNotEmpty ? en : (fallback.isNotEmpty ? fallback : hi));
+  }
+
   Future<void> _loadLeaderboard() async {
+    if ((_leaderboardScope == 'subject' && _selectedSubjectId == null) ||
+        (_leaderboardScope == 'exam' && _selectedExamName == null)) {
+      if (mounted) setState(() { _entries = []; _isLoading = false; _errorMessage = null; });
+      return;
+    }
     if (mounted) {
       setState(() {
         _isLoading = true;
@@ -123,10 +165,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       // 1. Pehle Supabase RPC 'get_student_leaderboard' try karein
       try {
         final rpcResponse = await _supabase.rpc(
-          'get_student_leaderboard',
+          'get_student_leaderboard_v2',
           params: {
             'p_timeframe': _timeframe,
             'p_test_id': _selectedTestId,
+            'p_subject_id': _leaderboardScope == 'subject' ? _selectedSubjectId : null,
+            'p_exam_name': _leaderboardScope == 'exam' ? _selectedExamName : null,
           },
         );
 
@@ -180,14 +224,25 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         )
         .eq('status', 'submitted');
 
+    var testsQuery = _supabase.from('tests').select('id').eq('is_published', true);
+    if (_leaderboardScope == 'subject' && _selectedSubjectId != null) {
+      testsQuery = testsQuery.eq('subject_id', _selectedSubjectId!);
+    }
+    if (_leaderboardScope == 'exam' && _selectedExamName != null) {
+      testsQuery = testsQuery.eq('original_exam_name', _selectedExamName!);
+    }
+    final testRows = await testsQuery;
+    final ids = (testRows as List).map((row) => (row as Map)['id'].toString()).toList();
+    if (ids.isEmpty) return [];
+    query = query.inFilter('test_id', ids);
     if (_selectedTestId != null && _selectedTestId!.isNotEmpty) {
       query = query.eq('test_id', _selectedTestId!);
     }
     if (cutoff != null) {
-      query = query.gte('created_at', cutoff.toIso8601String());
+      query = query.gte('submitted_at', cutoff.toIso8601String());
     }
 
-    final attemptRows = await query.order('created_at', ascending: false);
+    final attemptRows = await query.order('submitted_at', ascending: false);
     final attempts = (attemptRows as List)
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
@@ -227,70 +282,59 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final List<_LeaderboardEntry> results = [];
 
     attemptsByUser.forEach((uid, userAttempts) {
-      double obtainedSum = 0;
-      double totalMarksSum = 0;
-      int attemptedSum = 0;
-      int correctSum = 0;
-      int wrongSum = 0;
-      int timeSum = 0;
-
-      if (_selectedTestId != null && _selectedTestId!.isNotEmpty) {
-        userAttempts.sort((a, b) {
-          final marksCmp = ((b['obtained_marks'] as num?)?.toDouble() ?? 0)
-              .compareTo((a['obtained_marks'] as num?)?.toDouble() ?? 0);
-          if (marksCmp != 0) return marksCmp;
-          return ((a['time_taken_seconds'] as num?)?.toInt() ?? 999999)
-              .compareTo((b['time_taken_seconds'] as num?)?.toInt() ?? 999999);
-        });
-        final best = userAttempts.first;
-        obtainedSum = (best['obtained_marks'] as num?)?.toDouble() ?? 0;
-        totalMarksSum = (best['total_marks'] as num?)?.toDouble() ?? 0;
-        attemptedSum = (best['attempted_questions'] as num?)?.toInt() ?? 0;
-        correctSum = (best['correct_answers'] as num?)?.toInt() ?? 0;
-        wrongSum = (best['wrong_answers'] as num?)?.toInt() ?? 0;
-        timeSum = (best['time_taken_seconds'] as num?)?.toInt() ?? 0;
-      } else {
-        for (final att in userAttempts) {
-          obtainedSum += (att['obtained_marks'] as num?)?.toDouble() ?? 0;
-          totalMarksSum += (att['total_marks'] as num?)?.toDouble() ?? 0;
-          attemptedSum += (att['attempted_questions'] as num?)?.toInt() ?? 0;
-          correctSum += (att['correct_answers'] as num?)?.toInt() ?? 0;
-          wrongSum += (att['wrong_answers'] as num?)?.toInt() ?? 0;
-          timeSum += (att['time_taken_seconds'] as num?)?.toInt() ?? 0;
+      // Keep only the best normalized attempt per test (retakes do not inflate totals).
+      final bestByTest = <String, Map<String, dynamic>>{};
+      for (final attempt in userAttempts) {
+        final testId = attempt['test_id']?.toString() ?? '';
+        if (testId.isEmpty) continue;
+        final currentBest = bestByTest[testId];
+        final pct = _attemptPercentage(attempt);
+        final oldPct = currentBest == null ? -1.0 : _attemptPercentage(currentBest);
+        final seconds = (attempt['time_taken_seconds'] as num?)?.toInt() ?? 999999;
+        final oldSeconds = (currentBest?['time_taken_seconds'] as num?)?.toInt() ?? 999999;
+        if (currentBest == null || pct > oldPct || (pct == oldPct && seconds < oldSeconds)) {
+          bestByTest[testId] = attempt;
         }
       }
-
-      final accuracy =
-          attemptedSum > 0 ? (correctSum / attemptedSum) * 100.0 : 0.0;
-      final scorePct =
-          totalMarksSum > 0 ? (obtainedSum / totalMarksSum) * 100.0 : 0.0;
-
+      final bestAttempts = bestByTest.values.toList();
+      if (bestAttempts.isEmpty) return;
+      double percentageSum = 0;
+      int attemptedSum = 0, correctSum = 0, wrongSum = 0, timeSum = 0;
+      for (final best in bestAttempts) {
+        percentageSum += _attemptPercentage(best);
+        attemptedSum += (best['attempted_questions'] as num?)?.toInt() ?? 0;
+        correctSum += (best['correct_answers'] as num?)?.toInt() ?? 0;
+        wrongSum += (best['wrong_answers'] as num?)?.toInt() ?? 0;
+        timeSum += (best['time_taken_seconds'] as num?)?.toInt() ?? 0;
+      }
+      final scorePct = percentageSum / bestAttempts.length;
+      final accuracy = attemptedSum > 0 ? (correctSum / attemptedSum) * 100.0 : 0.0;
       final rawName = userNames[uid];
-      final fallbackLabel = uid == currentUser.id
-          ? 'You'
-          : 'Aspirant #${uid.substring(0, uid.length >= 4 ? 4 : uid.length).toUpperCase()}';
-
-      results.add(
-        _LeaderboardEntry(
-          userId: uid,
-          fullName: (rawName != null && rawName.isNotEmpty)
-              ? rawName
-              : fallbackLabel,
-          testsCount: userAttempts.length,
-          obtainedMarks: obtainedSum,
-          totalMarks: totalMarksSum,
-          correctAnswers: correctSum,
-          wrongAnswers: wrongSum,
-          attemptedQuestions: attemptedSum,
-          accuracy: accuracy,
-          scorePercentage: scorePct,
-          timeTakenSeconds: timeSum,
-          isCurrentUser: uid == currentUser.id,
-        ),
-      );
+      final fallbackLabel = uid == currentUser.id ? 'You' :
+          'Aspirant #${uid.substring(0, uid.length >= 4 ? 4 : uid.length).toUpperCase()}';
+      results.add(_LeaderboardEntry(
+        userId: uid,
+        fullName: (rawName != null && rawName.isNotEmpty) ? rawName : fallbackLabel,
+        testsCount: bestAttempts.length,
+        obtainedMarks: scorePct,
+        totalMarks: 100,
+        correctAnswers: correctSum,
+        wrongAnswers: wrongSum,
+        attemptedQuestions: attemptedSum,
+        accuracy: accuracy,
+        scorePercentage: scorePct,
+        timeTakenSeconds: timeSum,
+        isCurrentUser: uid == currentUser.id,
+      ));
     });
 
     return results;
+  }
+
+  double _attemptPercentage(Map<String, dynamic> attempt) {
+    final obtained = (attempt['obtained_marks'] as num?)?.toDouble() ?? 0;
+    final total = (attempt['total_marks'] as num?)?.toDouble() ?? 0;
+    return total > 0 ? (obtained / total) * 100 : 0;
   }
 
   void _sortAndAssignRanks(List<_LeaderboardEntry> list) {
@@ -298,9 +342,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       if (_rankingMetric == 'accuracy') {
         final accCmp = b.accuracy.compareTo(a.accuracy);
         if (accCmp != 0) return accCmp;
-        return b.obtainedMarks.compareTo(a.obtainedMarks);
+        return b.scorePercentage.compareTo(a.scorePercentage);
       } else {
-        final marksCmp = b.obtainedMarks.compareTo(a.obtainedMarks);
+        final marksCmp = b.scorePercentage.compareTo(a.scorePercentage);
         if (marksCmp != 0) return marksCmp;
         final accCmp = b.accuracy.compareTo(a.accuracy);
         if (accCmp != 0) return accCmp;
@@ -473,7 +517,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       ),
                       Text(
                         _rankingMetric == 'marks'
-                            ? language.text(hi: 'कुल अंक', en: 'Total Marks')
+                            ? language.text(hi: 'औसत स्कोर %', en: 'Average Score %')
                             : language.text(hi: 'सटीकता %', en: 'Accuracy %'),
                         style: TextStyle(
                           color: tk.textSecondary,
@@ -675,104 +719,60 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     );
   }
 
-  // Test Selector Dropdown + Score/Accuracy Mode Toggle
+  // Overall, subject-wise, exam-wise and individual-test filters.
   Widget _buildFilterAndMetricRow(LanguageService language) {
     final tk = context.tk;
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: tk.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tk.border),
-            ),
-            child: Builder(
-              builder: (context) {
-                final dropdownItems = <DropdownMenuItem<String?>>[
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(
-                      language.text(
-                        hi: 'सभी टेस्ट (Overall)',
-                        en: 'All Tests (Overall)',
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ..._availableTests.map(
-                    (test) => DropdownMenuItem<String?>(
-                      value: test['id'].toString(),
-                      child: Text(
-                        _localizedTestTitle(test, language),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ];
-
-                final matchCount = _selectedTestId == null
-                    ? 1
-                    : dropdownItems
-                        .where((item) => item.value == _selectedTestId)
-                        .length;
-                final String? safeDropdownValue =
-                    matchCount == 1 ? _selectedTestId : null;
-
-                return DropdownButtonHideUnderline(
-                  child: DropdownButton<String?>(
-                    value: safeDropdownValue,
-                    isExpanded: true,
-                    icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
-                    style: TextStyle(
-                      color: tk.textPrimary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    items: dropdownItems,
-                    onChanged: (value) {
-                      setState(() => _selectedTestId = value);
-                      _loadLeaderboard();
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
+    Widget dropdown<T>({required T? value, required List<DropdownMenuItem<T?>> items, required ValueChanged<T?> onChanged}) {
+      return Container(height: 43, padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(color: tk.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: tk.border)),
+        child: DropdownButtonHideUnderline(child: DropdownButton<T?>(value: value, isExpanded: true,
+          icon: Icon(Icons.keyboard_arrow_down_rounded, color: navy),
+          style: TextStyle(color: tk.textPrimary, fontSize: 12, fontWeight: FontWeight.w600), items: items, onChanged: onChanged)));
+    }
+    final scopeItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: 'overall', child: Text(language.text(hi: 'Overall Ranking', en: 'Overall Ranking'))),
+      DropdownMenuItem(value: 'subject', child: Text(language.text(hi: 'विषय अनुसार', en: 'Subject-wise'))),
+      DropdownMenuItem(value: 'exam', child: Text(language.text(hi: 'परीक्षा अनुसार', en: 'Exam-wise'))),
+    ];
+    final subjectItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'विषय चुनें', en: 'Select Subject'))),
+      ..._availableSubjects.map((e) => DropdownMenuItem<String?>(value: e['id'].toString(), child: Text(_localizedSubjectName(e, language), overflow: TextOverflow.ellipsis))),
+    ];
+    final examItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'परीक्षा चुनें', en: 'Select Exam'))),
+      ..._availableExamNames.map((e) => DropdownMenuItem<String?>(value: e, child: Text(e, overflow: TextOverflow.ellipsis))),
+    ];
+    final testItems = <DropdownMenuItem<String?>>[
+      DropdownMenuItem(value: null, child: Text(language.text(hi: 'सभी टेस्ट', en: 'All Tests'))),
+      ..._availableTests.map((e) => DropdownMenuItem<String?>(value: e['id'].toString(), child: Text(_localizedTestTitle(e, language), overflow: TextOverflow.ellipsis))),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      dropdown<String>(value: _leaderboardScope, items: scopeItems, onChanged: (v) {
+        if (v == null) return;
+        setState(() { _leaderboardScope = v; _selectedTestId = null; _selectedSubjectId = null; _selectedExamName = null; });
+        if (v == 'overall') {
+          _loadLeaderboard();
+        } else {
+          setState(() { _entries = []; _isLoading = false; _errorMessage = null; });
+        }
+      }),
+      if (_leaderboardScope == 'subject') ...[const SizedBox(height: 8), dropdown<String>(value: _selectedSubjectId, items: subjectItems, onChanged: (v) {
+        setState(() { _selectedSubjectId = v; _selectedTestId = null; }); if (v != null) _loadLeaderboard();
+      })],
+      if (_leaderboardScope == 'exam') ...[const SizedBox(height: 8), dropdown<String>(value: _selectedExamName, items: examItems, onChanged: (v) {
+        setState(() { _selectedExamName = v; _selectedTestId = null; }); if (v != null) _loadLeaderboard();
+      })],
+      const SizedBox(height: 8),
+      Row(children: [Expanded(child: dropdown<String>(value: _selectedTestId, items: testItems, onChanged: (v) { setState(() => _selectedTestId = v); _loadLeaderboard(); })),
         const SizedBox(width: 8),
-        Container(
-          height: 42,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: tk.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: tk.border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _metricChip(
-                label: language.text(hi: 'अंक', en: 'Marks'),
-                icon: Icons.stars_rounded,
-                selected: _rankingMetric == 'marks',
-                onTap: () => _changeRankingMetric('marks'),
-              ),
-              _metricChip(
-                label: language.text(hi: 'सटीकता', en: 'Accuracy'),
-                icon: Icons.gps_fixed_rounded,
-                selected: _rankingMetric == 'accuracy',
-                onTap: () => _changeRankingMetric('accuracy'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+        Container(height: 43, padding: const EdgeInsets.all(3), decoration: BoxDecoration(color: tk.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: tk.border)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            _metricChip(label: language.text(hi: 'स्कोर %', en: 'Score %'), icon: Icons.stars_rounded, selected: _rankingMetric == 'marks', onTap: () => _changeRankingMetric('marks')),
+            _metricChip(label: language.text(hi: 'सटीकता', en: 'Accuracy'), icon: Icons.gps_fixed_rounded, selected: _rankingMetric == 'accuracy', onTap: () => _changeRankingMetric('accuracy')),
+          ])),
+      ]),
+    ]);
   }
-
   Widget _metricChip({
     required String label,
     required IconData icon,
@@ -972,7 +972,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }) {
     final tk = context.tk;
     final metricText = _rankingMetric == 'marks'
-        ? '${entry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'pts')}'
+        ? '${entry.scorePercentage.toStringAsFixed(1)}%'
         : '${entry.accuracy.toStringAsFixed(1)}%';
 
     return InkWell(
@@ -1240,8 +1240,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       final diffMarks =
           (above.obtainedMarks - myEntry.obtainedMarks).clamp(0.1, 999999.0);
       motivationText = language.text(
-        hi: 'रैंक #${myEntry.rank - 1} पर आने के लिए ${diffMarks.toStringAsFixed(1)} अंक और चाहिए!',
-        en: 'Just ${diffMarks.toStringAsFixed(1)} more marks to reach Rank #${myEntry.rank - 1}!',
+        hi: 'रैंक #${myEntry.rank - 1} पर आने के लिए ${diffMarks.toStringAsFixed(1)} स्कोर % और चाहिए!',
+        en: 'Just ${diffMarks.toStringAsFixed(1)} more score percentage points to reach Rank #${myEntry.rank - 1}!',
       );
     }
 
@@ -1296,7 +1296,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     const SizedBox(height: 2),
                     Text(
                       '${myEntry.testsCount} ${language.text(hi: 'टेस्ट', en: 'Tests')}  •  '
-                      '${myEntry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'Marks')}  •  '
+                      '${myEntry.scorePercentage.toStringAsFixed(1)}% ${language.text(hi: 'स्कोर', en: 'Score')}  •  '
                       '${myEntry.accuracy.toStringAsFixed(1)}% ${language.text(hi: 'सटीकता', en: 'Accuracy')}',
                       style: TextStyle(
                         color: tk.textSecondary,
@@ -1342,11 +1342,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     };
 
     final primaryMetric = _rankingMetric == 'marks'
-        ? entry.obtainedMarks.toStringAsFixed(1)
+        ? '${entry.scorePercentage.toStringAsFixed(1)}%'
         : '${entry.accuracy.toStringAsFixed(1)}%';
     final secondaryMetric = _rankingMetric == 'marks'
-        ? '${entry.accuracy.toStringAsFixed(1)}% Acc'
-        : '${entry.obtainedMarks.toStringAsFixed(1)} ${language.text(hi: 'अंक', en: 'pts')}';
+        ? '${entry.testsCount} ${language.text(hi: 'टेस्ट', en: 'Tests')}'
+        : '${entry.scorePercentage.toStringAsFixed(1)}% ${language.text(hi: 'स्कोर', en: 'Score')}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
@@ -1567,9 +1567,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   children: [
                     Expanded(
                       child: _sheetStatBox(
-                        label: language.text(hi: 'प्राप्त अंक', en: 'Marks Scored'),
-                        value:
-                            '${entry.obtainedMarks.toStringAsFixed(1)} / ${entry.totalMarks.toStringAsFixed(0)}',
+                        label: language.text(hi: 'औसत स्कोर', en: 'Average Score'),
+                        value: '${entry.scorePercentage.toStringAsFixed(1)}%',
                         color: navy,
                       ),
                     ),
