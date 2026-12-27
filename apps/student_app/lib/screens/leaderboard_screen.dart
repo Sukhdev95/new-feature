@@ -742,8 +742,19 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       DropdownMenuItem(value: null, child: Text(language.text(hi: 'परीक्षा चुनें', en: 'Select Exam'))),
       ..._availableExamNames.map((e) => DropdownMenuItem<String?>(value: e, child: Text(e, overflow: TextOverflow.ellipsis))),
     ];
+    final selectedTestExists = _selectedTestId != null &&
+        _availableTests.any((test) => test['id']?.toString() == _selectedTestId);
     final testItems = <DropdownMenuItem<String?>>[
       DropdownMenuItem(value: null, child: Text(language.text(hi: 'सभी टेस्ट', en: 'All Tests'))),
+      // Result screen se aayi selected test ID ko async list load hone tak bhi valid rakhein.
+      if (_selectedTestId != null && !selectedTestExists)
+        DropdownMenuItem<String?>(
+          value: _selectedTestId,
+          child: Text(
+            language.text(hi: 'टेस्ट लोड हो रहा है...', en: 'Loading selected test...'),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ..._availableTests.map((e) => DropdownMenuItem<String?>(value: e['id'].toString(), child: Text(_localizedTestTitle(e, language), overflow: TextOverflow.ellipsis))),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
