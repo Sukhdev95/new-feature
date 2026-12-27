@@ -38,6 +38,16 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
     testsFuture = loadTests();
   }
 
+  String? _openChip = 'all'; // null = list बंद
+
+  void _toggleChip(String key) {
+    setState(() {
+      _openChip = _openChip == key ? null : key;
+      statusFilter = (_openChip == 'unattempted' || _openChip == 'attempted') ? _openChip! : 'all';
+      typeFilter = (_openChip == 'pyq' || _openChip == 'practice_test' || _openChip == 'current_affairs') ? _openChip! : 'all';
+    });
+  }
+
   int get _activeFilterCount {
     int count = 0;
     if (statusFilter != 'all') count++;
@@ -51,6 +61,7 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
     searchController.clear();
     setState(() {
       searchQuery = '';
+      _openChip = null;
       statusFilter = 'all';
       typeFilter = 'all';
       negativeFilter = 'all';
@@ -470,14 +481,21 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                           typeFilter == 'practice_test' ? 'all' : 'practice_test'),
                     ),
                     const SizedBox(width: 7),
-                    _quickFilterChip(
-                      label: language.text(hi: 'Current Affairs', en: 'Current Affairs'),
-                      selected: typeFilter == 'current_affairs',
-                      onTap: () => setState(() => typeFilter =
-                          typeFilter == 'current_affairs'
-                              ? 'all'
-                              : 'current_affairs'),
-                    ),
+                                        for (final chip in [
+                      ('all', language.text(hi: 'सभी', en: 'All')),
+                      ('unattempted', language.text(hi: 'नए (Unattempted)', en: 'Unattempted')),
+                      ('attempted', language.text(hi: 'दिए हुए (Attempted)', en: 'Attempted')),
+                      ('pyq', 'PYQ'),
+                      ('practice_test', 'Practice'),
+                      ('current_affairs', 'Current Affairs'),
+                    ]) ...[
+                      _quickFilterChip(
+                        label: chip.$2,
+                        selected: _openChip == chip.$1,
+                        onTap: () => _toggleChip(chip.$1),
+                      ),
+                      const SizedBox(width: 7),
+                    ],
                     if (_activeFilterCount > 0 || searchQuery.isNotEmpty) ...[
                       const SizedBox(width: 7),
                       ActionChip(
@@ -498,7 +516,9 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              if (filteredTests.isEmpty)
+              if (_openChip == null && searchQuery.isEmpty && _activeFilterCount == 0)
+                const SizedBox.shrink()
+              else if (filteredTests.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -525,7 +545,8 @@ class _MyTestsScreenState extends State<MyTestsScreen> {
                   ),
                 ),
               // प्रत्येक Filtered Test का Card बनाएँ
-              ...filteredTests.map((test) => testCard(test)),
+              if (_openChip != null || searchQuery.isNotEmpty || _activeFilterCount > 0)
+                ...filteredTests.map((test) => testCard(test)),
             ],
           ),
         );

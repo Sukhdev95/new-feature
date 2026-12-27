@@ -21,6 +21,9 @@ import 'saved_questions_screen.dart';
 import 'daily_quiz_screen.dart';
 import 'current_affairs_screen.dart';
 import 'test_category_screen.dart';
+import '../widgets/resume_test_card.dart';
+import '../widgets/live_mock_card.dart';
+import '../widgets/exam_countdown_card.dart';
 
 // TestKosh का मुख्य Home और Student Dashboard
 class HomeScreen extends StatefulWidget {
@@ -581,14 +584,16 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _welcomeCard(data, language),
                 const SizedBox(height: 16),
+                ResumeTestCard(key: ValueKey(dashboardFuture)),
+                LiveMockCard(key: ValueKey('live-$dashboardFuture')),
+                const ExamCountdownCard(),
                 // Quick Access को Welcome Card के तुरंत बाद रखें।
                 _quickStartCard(language),
                 const SizedBox(height: 14),
                 _continueLearningCard(language),
                 const SizedBox(height: 10),
                 _dailyStudyGoalCard(data, language),
-                const SizedBox(height: 10),
-                _weakSubjectsCard(language),
+
                 const SizedBox(height: 22),
                 _sectionTitle(
                   language.text(hi: 'आपकी Performance', en: 'Your Performance'),
@@ -634,8 +639,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 const SizedBox(height: 22),
                 _studyStreakCard(data, language),
-                const SizedBox(height: 18),
-                _examProgressSection(data, language),
+
                 const SizedBox(height: 22),
                 _sectionTitle(
                   language.text(hi: 'हाल के परिणाम', en: 'Recent Results'),
@@ -732,25 +736,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _weakSubjectsCard(dynamic language) {
-    return _homeActionCard(
-      icon: Icons.trending_down_rounded,
-      title: language.text(hi: 'कमज़ोर विषय', en: 'Weak Subjects'),
-      subtitle: language.text(
-        hi: 'कम Accuracy वाले विषय पहचानें और अभ्यास करें।',
-        en: 'Find subjects that need more practice.',
-      ),
-      actionLabel: language.text(hi: 'रिपोर्ट देखें', en: 'View Report'),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const PerformanceAnalyticsScreen(),
-          ),
-        );
-      },
-    );
-  }
+
 
   Widget _homeActionCard({
     required IconData icon,
@@ -1509,86 +1495,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // प्रत्येक परीक्षा का Card
   // PYQ के वास्तविक Exam Name/Year के आधार पर प्रगति दिखाएँ।
-  Widget _examProgressSection(Map<String, dynamic> data, dynamic language) {
-    final exams = data['exam_progress'] as List<dynamic>? ?? [];
-    if (exams.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionTitle(
-          language.text(hi: 'परीक्षा-वार प्रगति', en: 'Exam-wise Progress'),
-        ),
-        const SizedBox(height: 10),
-        ...exams.take(4).map((item) {
-          final exam = Map<String, dynamic>.from(item as Map);
-          final attempts = _toInt(exam['attempts']);
-          final average = _toDouble(exam['average_percentage']);
-          final progress = (average / 100).clamp(0.0, 1.0).toDouble();
-
-          return Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 9),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: context.tk.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: context.tk.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        (exam['name'] ?? '').toString(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.tk.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${average.toStringAsFixed(1)}%',
-                      style: TextStyle(
-                        color: context.tk.primary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 7,
-                    backgroundColor: context.tk.border,
-                    color: context.tk.accent,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  language.text(
-                    hi: '$attempts टेस्ट • ${_toInt(exam['attempted'])} प्रश्न हल किए',
-                    en: '$attempts tests • ${_toInt(exam['attempted'])} questions attempted',
-                  ),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: context.tk.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
 
   Widget examCard(Map<String, dynamic> exam) {
     return Container(

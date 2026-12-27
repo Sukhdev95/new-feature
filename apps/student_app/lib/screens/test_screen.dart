@@ -9,6 +9,7 @@ import '../utils/test_attempt_timing.dart';
 
 import 'result_screen.dart';
 import '../services/bookmark_service.dart';
+import 'dart:convert';
 import '../widgets/report_question_sheet.dart';
 // चुनी हुई Hindi या English भाषा प्राप्त करने की Service
 
@@ -202,7 +203,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
       if (!mounted) return;
 
-      final saved = await supabase.rpc('get_resumable_test_attempt');
+      dynamic saved;
+      try {
+        saved = await supabase.rpc('get_resumable_test_attempt');
+      } catch (error) {
+        debugPrint('RESUME ERROR: $error');
+      }
       if (!mounted) return;
       if (saved != null && saved['test_id'].toString() == widget.testId) {
         currentAttemptId = saved['attempt_id'].toString();
@@ -213,6 +219,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         _attemptStartedAt = DateTime.now().subtract(Duration(
             seconds: widget.durationMinutes * 60 - remainingSeconds));
         _testStopwatch..reset()..start();
+        await _restoreDraft();
+        if (!mounted) return;
         setState(() => isAttemptReady = true);
         startTimer();
         return;
@@ -283,10 +291,36 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _isFlushing = false;
+  String get _draftKey => 'testkosh_draft_$currentAttemptId';
+
+  // जो Answers अभी Server पर नहीं पहुँचे, उन्हें Phone में रखें
+  Future<void> _storeDraft() async {
+    final draft = {
+      for (final id in _dirtyQuestionIds)
+        id: [selectedAnswers[id], markedForReview.contains(id)],
+    };
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_draftKey, jsonEncode(draft));
+  }
+
+  Future<void> _restoreDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_draftKey);
+    if (raw == null) return;
+    (jsonDecode(raw) as Map<String, dynamic>).forEach((id, value) {
+      final option = value[0] as String?;
+      option == null ? selectedAnswers.remove(id) : selectedAnswers[id] = option;
+      value[1] == true ? markedForReview.add(id) : markedForReview.remove(id);
+      _dirtyQuestionIds.add(id);
+    });
+  }
+
   // Answer और Review Status को Supabase में Auto-Save करें
   Future<void> _queueAnswerSave(String questionId) {
     final attemptId = currentAttemptId;
     _dirtyQuestionIds.add(questionId);
+    if (attemptId != null) _storeDraft();
 
     if (attemptId == null) {
       return Future.error(
@@ -314,6 +348,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       );
 
       _dirtyQuestionIds.remove(questionId);
+      await _storeDraft();
       debugPrint('AUTO-SAVED QUESTION: $questionId');
     });
 
@@ -467,6 +502,12 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       if (!mounted) {
         timer.cancel();
         return;
+      }
+
+      // हर 15 Second में अटके हुए Answers दोबारा भेजें
+      if (timer.tick % 15 == 0 && _dirtyQuestionIds.isNotEmpty && !_isFlushing) {
+        _isFlushing = true;
+        _flushPendingAttemptSaves().whenComplete(() => _isFlushing = false);
       }
 
       if (remainingSeconds > 0) {
