@@ -422,6 +422,17 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
+          // एक Tap से Hindi और English भाषा बदलें।
+          IconButton(
+            onPressed: () {
+              language.setLanguage(language.isHindi ? 'en' : 'hi');
+            },
+            icon: const Icon(Icons.translate_rounded),
+            tooltip: language.text(
+              hi: 'Switch to English',
+              en: 'हिंदी में बदलें',
+            ),
+          ),
           // Notifications Screen खोलें और वापस आने पर Unread Badge Refresh करें
           IconButton(
             onPressed: () async {
