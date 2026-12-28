@@ -66,6 +66,8 @@ export default function QuestionBankAdvanced({
   )
   // Classification Filter: Legacy / अभी तक classify नहीं हुए प्रश्न भी अलग दिखेंगे।
   const [originFilter, setOriginFilter] = useState<'all' | 'pyq' | 'practice' | 'unclassified'>('all')
+  const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [pendingDeleteQuestion, setPendingDeleteQuestion] = useState<Question | null>(null)
 
   // Global Review Queue में Subject और Topic के अनुसार अतिरिक्त Filtering
   const [reviewSubjects, setReviewSubjects] = useState<{ id: string; name: string }[]>([])
@@ -1484,6 +1486,74 @@ export default function QuestionBankAdvanced({
     }
   }
 
+
+  async function updateQuestionActiveStatus(ids: string[], isActive: boolean) {
+    if (reviewMode || ids.length === 0 || loading || importing || reviewing) return
+    setLoading(true)
+    setError('')
+    setMessage('')
+    try {
+      const { error: updateError } = await supabase
+        .from('questions')
+        .update({ is_active: isActive, updated_at: new Date().toISOString() })
+        .in('id', ids)
+      if (updateError) throw updateError
+      setQuestions(current => current.map(question =>
+        ids.includes(question.id) ? { ...question, is_active: isActive } : question
+      ))
+      setSelectedIds([])
+      setMessage(`${ids.length} Question(s) ${isActive ? 'Active' : 'Deactive'} कर दिए गए।`)
+      onComplete()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Question Status Update नहीं हुआ।')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function confirmDeleteQuestion() {
+    const question = pendingDeleteQuestion
+    if (!question || loading || importing || reviewing) return
+    setLoading(true)
+    setError('')
+    setMessage('')
+    try {
+      const { data: mappings, error: mappingError } = await supabase
+        .from('test_questions')
+        .select('question_id')
+        .eq('question_id', question.id)
+        .limit(1)
+      if (mappingError) throw mappingError
+
+      if ((mappings?.length ?? 0) > 0) {
+        const { error: deactivateError } = await supabase
+          .from('questions')
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .eq('id', question.id)
+        if (deactivateError) throw deactivateError
+        setQuestions(current => current.map(item =>
+          item.id === question.id ? { ...item, is_active: false } : item
+        ))
+        setMessage('यह Question Test से जुड़ा है। पुराने Test/Results सुरक्षित रखने के लिए इसे Delete करने के बजाय Deactive किया गया।')
+      } else {
+        const { error: deleteError } = await supabase
+          .from('questions')
+          .delete()
+          .eq('id', question.id)
+        if (deleteError) throw deleteError
+        setQuestions(current => current.filter(item => item.id !== question.id))
+        setSelectedIds(current => current.filter(id => id !== question.id))
+        setMessage('Question स्थायी रूप से Delete कर दिया गया।')
+      }
+      setPendingDeleteQuestion(null)
+      onComplete()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Question Delete नहीं हुआ। Database संबंध होने पर Question को Deactive करें।')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   // ---------------------------------------------------
   // Bulk Marks Update
   // ---------------------------------------------------
@@ -1656,6 +1726,9 @@ export default function QuestionBankAdvanced({
         (originFilter === 'pyq' && question.question_origin === 'pyq') ||
         (originFilter === 'practice' && question.question_origin === 'practice') ||
         (originFilter === 'unclassified' && !question.question_origin)
+      const activeMatch = reviewMode || activeFilter === 'all' ||
+        (activeFilter === 'active' && question.is_active) ||
+        (activeFilter === 'inactive' && !question.is_active)
 
       const subjectMatch =
         !reviewMode ||
@@ -1670,9 +1743,9 @@ export default function QuestionBankAdvanced({
         !reviewTopicId ||
         question.topic_id === reviewTopicId
 
-      return searchMatch && reviewMatch && originMatch && subjectMatch && topicMatch
+      return searchMatch && reviewMatch && originMatch && activeMatch && subjectMatch && topicMatch
     })
-  }, [questions, search, reviewFilter, originFilter, reviewMode, reviewSubjectId, reviewTopicId])
+  }, [questions, search, reviewFilter, originFilter, activeFilter, reviewMode, reviewSubjectId, reviewTopicId])
 
   const unmappedSubjectTopicCount = useMemo(
     () => questions.filter(question => !question.subject_id || !question.topic_id).length,
@@ -1683,6 +1756,7 @@ export default function QuestionBankAdvanced({
     search.trim().length > 0 ||
     reviewFilter !== 'all' ||
     originFilter !== 'all' ||
+    (!reviewMode && activeFilter !== 'all') ||
     Boolean(reviewMode && (reviewSubjectId || reviewTopicId))
 
   // Search या Filter बदलते ही पहली Page पर लौटें।
@@ -1692,7 +1766,7 @@ export default function QuestionBankAdvanced({
       if (active) setCurrentPage(1)
     })
     return () => { active = false }
-  }, [search, reviewFilter, originFilter, reviewSubjectId, reviewTopicId, testId, selectedBankTestId])
+  }, [search, reviewFilter, originFilter, activeFilter, reviewSubjectId, reviewTopicId, testId, selectedBankTestId])
 
   const effectivePageSize = questionsPerPage === 0
     ? Math.max(filteredQuestions.length, 1)
@@ -2155,6 +2229,15 @@ export default function QuestionBankAdvanced({
           </select>
         )}
 
+        {!reviewMode && (
+          <select value={activeFilter}
+            onChange={event => { setActiveFilter(event.target.value as 'all' | 'active' | 'inactive'); setSelectedIds([]) }}
+            aria-label="Question Active Status Filter">
+            <option value="all">All Questions ({questions.length})</option>
+            <option value="active">Active ({questions.filter(q => q.is_active).length})</option>
+            <option value="inactive">Deactive ({questions.filter(q => !q.is_active).length})</option>
+          </select>
+        )}
         <select
           value={originFilter}
           onChange={event =>
@@ -2176,6 +2259,7 @@ export default function QuestionBankAdvanced({
               setSearch('')
               setReviewFilter('all')
               setOriginFilter('all')
+              setActiveFilter('all')
               setReviewSubjectId('')
               setReviewTopicId('')
               setSelectedIds([])
@@ -2283,7 +2367,37 @@ export default function QuestionBankAdvanced({
         onClearSearch={() => setSearch('')}
         onEdit={setEditQuestionId}
         onPreview={setPreviewQuestion}
+        onToggleActive={question => void updateQuestionActiveStatus([question.id], !question.is_active)}
+        onDelete={setPendingDeleteQuestion}
       />
+
+      {selectedIds.length > 0 && !reviewMode && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+          <button type="button" className="q-advanced-btn" disabled={loading || importing || reviewing}
+            onClick={() => void updateQuestionActiveStatus(selectedIds, false)}>Deactivate Selected ({selectedIds.length})</button>
+          <button type="button" className="q-advanced-btn" disabled={loading || importing || reviewing}
+            onClick={() => void updateQuestionActiveStatus(selectedIds, true)}>Activate Selected ({selectedIds.length})</button>
+        </div>
+      )}
+
+      {pendingDeleteQuestion && (
+        <div role="presentation"
+          onMouseDown={event => { if (event.target === event.currentTarget && !loading) setPendingDeleteQuestion(null) }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1800, background: 'rgba(10,18,32,0.62)', display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="qb-delete-title"
+            style={{ width: 'min(460px, 100%)', background: 'var(--admin-surface, #fff)', color: 'var(--admin-text, #111)', border: '1px solid var(--admin-border, #e2e8f0)', borderRadius: 14, padding: 20, display: 'grid', gap: 14 }}>
+            <h3 id="qb-delete-title" style={{ margin: 0 }}>Delete Question?</h3>
+            <p style={{ margin: 0, lineHeight: 1.6 }}>यदि Question किसी Test से जुड़ा है तो पुराने Test/Results सुरक्षित रखने के लिए इसे Deactive किया जाएगा। अन्यथा यह स्थायी रूप से Delete होगा।</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="q-advanced-btn" onClick={() => setPendingDeleteQuestion(null)} disabled={loading}>Cancel</button>
+              <button type="button" className="q-advanced-btn" onClick={() => void confirmDeleteQuestion()} disabled={loading}
+                style={{ background: '#dc2626', color: '#fff', borderColor: '#dc2626' }}>
+                {loading ? 'Processing...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manual Question Entry Form */}
       {showManualForm && !reviewMode && (
