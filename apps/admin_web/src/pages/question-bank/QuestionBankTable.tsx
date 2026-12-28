@@ -20,12 +20,14 @@ type Props = {
   onClearSearch: () => void
   onEdit: (id: string) => void
   onPreview: (question: Question) => void
+  onToggleActive: (question: Question) => void
+  onDelete: (question: Question) => void
 }
 
 export default function QuestionBankTable({
   questions, questionNumberOffset, loading, reviewMode, reviewFilter, search, allFilteredSelected,
   selectedIds, importing, reviewing, reviewSubjectNameMap, reviewTopicNameMap,
-  onToggleSelectAll, onToggleSelection, onClearSearch, onEdit, onPreview,
+  onToggleSelectAll, onToggleSelection, onClearSearch, onEdit, onPreview, onToggleActive, onDelete,
 }: Props) {
   const topScrollRef = useRef<HTMLDivElement | null>(null)
   const tableWrapRef = useRef<HTMLDivElement | null>(null)
@@ -238,6 +240,17 @@ export default function QuestionBankTable({
                       >
                         <Eye size={16} /> {reviewMode ? 'Review Question' : 'Preview'}
                       </button>
+                      {!reviewMode && (
+                        <>
+                          <button type="button" className="q-advanced-btn"
+                            onClick={() => onToggleActive(question)} disabled={loading || importing || reviewing}>
+                            {question.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button type="button" className="q-advanced-btn"
+                            onClick={() => onDelete(question)} disabled={loading || importing || reviewing}
+                            style={{ color: '#dc2626', borderColor: '#dc2626' }}>Delete</button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
