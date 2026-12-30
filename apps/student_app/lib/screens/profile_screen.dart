@@ -13,6 +13,7 @@ import '../services/language_service.dart';
 // भाषा चुनने का Widget
 import '../widgets/language_selector.dart';
 import '../widgets/theme_selector.dart';
+import '../widgets/delete_account.dart';
 
 // Student की Profile और Logout Screen
 class ProfileScreen extends StatefulWidget {
@@ -1253,8 +1254,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         style: TextStyle(color: tk.textMuted, fontSize: 11),
                       ),
-                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
-                      onTap: () => _openLegalPage('delete-account.html'),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted, size: 18),
+                      onTap: () => confirmAndDeleteAccount(context),
                     ),
                   ],
                 ),
