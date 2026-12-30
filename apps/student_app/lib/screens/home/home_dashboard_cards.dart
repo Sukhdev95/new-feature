@@ -836,61 +836,7 @@ extension _HomeScreenCardsExtension on _HomeScreenState {
     );
   }
 
-  // प्रत्येक परीक्षा का Card
-  // PYQ के वास्तविक Exam Name/Year के आधार पर प्रगति दिखाएँ।
-
-  Widget examCard(Map<String, dynamic> exam) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 11),
-      decoration: BoxDecoration(
-        color: context.tk.surface,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(15),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 15,
-            vertical: 7,
-          ),
-          leading: Container(
-            height: 48,
-            width: 48,
-            decoration: BoxDecoration(
-              color: context.tk.primarySoft,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              exam['icon'] as IconData,
-              color: context.tk.primary,
-            ),
-          ),
-          title: Text(
-            exam['name'] as String,
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          subtitle: Text(exam['sub'] as String),
-          trailing: Icon(Icons.arrow_forward_ios_rounded, size: 16),
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ExamDetailScreen(
-                  examId: exam['id'] as String,
-                  examName: exam['name'],
-                  description: exam['sub'],
-                  testCount: exam['tests'],
-                  icon: exam['icon'],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
+  
 
   // दैनिक अभ्यास का सुझाव (हर दिन बदलता हुआ + टैप पर अगला सुझाव)
   Widget _studyTip(dynamic language) {
