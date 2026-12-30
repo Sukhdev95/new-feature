@@ -673,6 +673,24 @@ export default function TestsPage() {
                   <p>{selectedTest.original_exam_name ? `${selectedTest.original_exam_name}${selectedTest.original_exam_year ? ` · ${selectedTest.original_exam_year}` : ''}` : 'Test workspace'} · {selectedTest.is_published ? 'Published' : 'Draft'}</p>
                 </div>
                 <div className="tk-studio-actions">
+                  {(selectedTest.test_type === 'practice_test' || selectedTest.test_type === 'mock_test') && (
+                    <button
+                      type="button"
+                      className="tk-studio-secondary"
+                      onClick={async () => {
+                        const next = selectedTest.test_type === 'mock_test' ? 'practice_test' : 'mock_test'
+                        const { error: typeError } = await supabase.from('tests').update({ test_type: next }).eq('id', selectedTest.id)
+                        if (typeError) {
+                          setError(typeError.message)
+                          return
+                        }
+                        await loadTests()
+                        setNotice(next === 'mock_test' ? 'Test अब Mock Test है।' : 'Test अब MCQ Practice में है।')
+                      }}
+                    >
+                      {selectedTest.test_type === 'mock_test' ? 'MCQ Practice बनाएँ' : 'Mock Test बनाएँ'}
+                    </button>
+                  )}
                   <button type="button" className="tk-studio-secondary" onClick={() => startEdit(selectedTest)}><Pencil size={14} /> Edit Details</button>
                   <button type="button" className="tk-studio-secondary" disabled={duplicating} onClick={() => void duplicateSelectedTest(selectedTest)}><Copy size={14} /> {duplicating ? 'Duplicating...' : 'Duplicate'}</button>
                   <button type="button" className="tk-studio-secondary" onClick={() => { setSelectedTestId(''); setReadiness(emptyReadiness) }}><X size={14} /> Close</button>

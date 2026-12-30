@@ -682,13 +682,15 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                         _catChip(
                           label: language.text(hi: 'नए', en: 'Unattempted'),
                           selected: _statusFilter == 'unattempted',
-                          onTap: () => setState(() => _statusFilter = 'unattempted'),
+                          onTap: () => setState(() => _statusFilter =
+                              _statusFilter == 'unattempted' ? 'all' : 'unattempted'),
                         ),
                         const SizedBox(width: 7),
                         _catChip(
                           label: language.text(hi: 'दिए हुए', en: 'Attempted'),
                           selected: _statusFilter == 'attempted',
-                          onTap: () => setState(() => _statusFilter = 'attempted'),
+                          onTap: () => setState(() => _statusFilter =
+                              _statusFilter == 'attempted' ? 'all' : 'attempted'),
                         ),
                         if (widget.testType == 'pyq') ...[
                           for (final year in availableYears) ...[

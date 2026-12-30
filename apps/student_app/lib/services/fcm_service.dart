@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../app_navigation.dart';
 import '../screens/notifications_screen.dart';
+import 'daily_reminder.dart';
 
 // TestKosh Firebase Cloud Messaging Service
 class FcmService {
@@ -91,6 +92,7 @@ class FcmService {
               AndroidFlutterLocalNotificationsPlugin>();
 
       await androidPlugin?.createNotificationChannel(notificationChannel);
+      await scheduleDailyReminder();
 
       // Foreground Notification Listener
       FirebaseMessaging.onMessage.listen((RemoteMessage message) async {

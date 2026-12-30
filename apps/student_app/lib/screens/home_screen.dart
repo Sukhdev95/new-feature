@@ -590,6 +590,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 // Quick Access को Welcome Card के तुरंत बाद रखें।
                 _quickStartCard(language),
                 const SizedBox(height: 14),
+                _homeActionCard(
+                  icon: Icons.assignment_rounded,
+                  title: 'Mock Test',
+                  subtitle: language.text(hi: 'पूरी परीक्षा जैसा अभ्यास', en: 'Full exam practice'),
+                  actionLabel: language.text(hi: 'टेस्ट देखें', en: 'View Tests'),
+                  onTap: () => _openTestCategory(
+                    testType: 'mock_test',
+                    titleHindi: 'मॉक टेस्ट',
+                    titleEnglish: 'Mock Tests',
+                    descriptionHindi: 'पूरी परीक्षा जैसे टेस्ट का अभ्यास करें।',
+                    descriptionEnglish: 'Practice full exam-style tests.',
+                    icon: Icons.assignment_rounded,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 _continueLearningCard(language),
                 const SizedBox(height: 10),
                 _dailyStudyGoalCard(data, language),
