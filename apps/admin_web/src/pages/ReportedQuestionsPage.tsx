@@ -32,7 +32,13 @@ export default function ReportedQuestionsPage() {
   }, [])
 
   useEffect(() => {
-    void load()
+    let active = true
+    Promise.resolve().then(() => {
+      if (active) void load()
+    })
+    return () => {
+      active = false
+    }
   }, [load])
 
   async function close(id: string, status: 'resolved' | 'dismissed') {
