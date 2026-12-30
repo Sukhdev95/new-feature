@@ -262,17 +262,16 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext,
         }
         const { data: existingExplanations, error: explanationLookupError } = await supabase
           .from('question_explanations')
-          .select('id')
+          .select('question_id')
           .eq('question_id', questionId)
           .limit(1)
         if (explanationLookupError) throw explanationLookupError
 
-        const existingExplanationId = existingExplanations?.[0]?.id
-        if (existingExplanationId) {
+        if (existingExplanations && existingExplanations.length > 0) {
           const { error: explanationUpdateError } = await supabase
             .from('question_explanations')
             .update(explanationPayload)
-            .eq('id', existingExplanationId)
+            .eq('question_id', questionId)
           if (explanationUpdateError) throw explanationUpdateError
         } else {
           const { error: explanationInsertError } = await supabase
