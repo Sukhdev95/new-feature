@@ -1,0 +1,135 @@
+import {
+  Bell,
+  BookOpen,
+  ClipboardList,
+  Flag,
+  History,
+  Home,
+  LogOut,
+  TrendingUp,
+  Users,
+} from 'lucide-react'
+import { TestKoshMark } from './TestKoshMark'
+import type { AdminPage } from './adminTypes'
+
+type SidebarProps = {
+  selectedPage: AdminPage
+  onSelectPage: (page: AdminPage) => void
+  onLogout: () => void
+}
+
+export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) {
+  return (
+    <aside className="sidebar">
+      {/* TestKosh Logo पर क्लिक करने से Dashboard Home खुलेगा */}
+      <div
+        className="sidebar-brand"
+        role="button"
+        tabIndex={0}
+        title="Go to Dashboard Home"
+        onClick={() => onSelectPage('dashboard')}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onSelectPage('dashboard')
+          }
+        }}
+      >
+        <span className="sidebar-brand-icon"><TestKoshMark size={34} /></span>
+        <span className="sidebar-brand-copy">
+          <strong>Test<span>Kosh</span></strong>
+          <small>ADMIN CONSOLE</small>
+        </span>
+      </div>
+
+      <div className="sidebar-label">WORKSPACE</div>
+
+      <button
+        className={`menu-item ${selectedPage === 'dashboard' ? 'active' : ''}`}
+        title="Dashboard"
+        aria-label="Dashboard"
+        onClick={() => onSelectPage('dashboard')}
+      >
+        <Home size={19} />
+        <span>Dashboard</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'subjects' ? 'active' : ''}`}
+        title="Subjects & Topics"
+        aria-label="Subjects & Topics"
+        onClick={() => onSelectPage('subjects')}
+      >
+        <BookOpen size={19} />
+        <span>Subjects & Topics</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'tests' ? 'active' : ''}`}
+        title="Test Builder"
+        aria-label="Test Builder"
+        onClick={() => onSelectPage('tests')}
+      >
+        <ClipboardList size={19} />
+        <span>Test Builder</span>
+      </button>
+
+      <div className="sidebar-label">STUDENT & PLATFORM</div>
+
+      <button
+        className={`menu-item ${selectedPage === 'students' ? 'active' : ''}`}
+        title="Students"
+        aria-label="Students"
+        onClick={() => onSelectPage('students')}
+      >
+        <Users size={19} />
+        <span>Students</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'analytics' ? 'active' : ''}`}
+        title="Analytics & Reports"
+        aria-label="Analytics & Reports"
+        onClick={() => onSelectPage('analytics')}
+      >
+        <TrendingUp size={19} />
+        <span>Analytics & Reports</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'notifications' ? 'active' : ''}`}
+        title="Notifications"
+        aria-label="Notifications"
+        onClick={() => onSelectPage('notifications')}
+      >
+        <Bell size={19} />
+        <span>Notifications</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'review-history' ? 'active' : ''}`}
+        title="Review History"
+        aria-label="Review History"
+        onClick={() => onSelectPage('review-history')}
+      >
+        <History size={19} />
+        <span>Review History</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'reports' ? 'active' : ''}`}
+        title="Reported Questions"
+        aria-label="Reported Questions"
+        onClick={() => onSelectPage('reports')}
+      >
+        <Flag size={19} />
+        <span>Reported Questions</span>
+      </button>
+
+      <button className="logout-button" onClick={onLogout}>
+        <LogOut size={18} />
+        <span>Logout</span>
+      </button>
+    </aside>
+  )
+}
