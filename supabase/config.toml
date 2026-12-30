@@ -16,3 +16,8 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/manage-student/deno.json"
 entrypoint = "./functions/delete-account/index.ts"
+
+[functions.send-push-notification]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-push-notification/index.ts"

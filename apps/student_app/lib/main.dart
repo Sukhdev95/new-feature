@@ -63,10 +63,18 @@ Future<void> main() async {
   await ThemeService.instance.init();
 
 
-  // Supabase Initialization
+  // Supabase Initialization (--dart-define se override kar sakte hain)
+  const supabaseUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://jwqjtzmafjrsgszksekc.supabase.co',
+  );
+  const supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+    defaultValue: 'sb_publishable_AcEvoHJvZhNSNsFdgOpAIw_6u5I8KhJ',
+  );
   await Supabase.initialize(
-    url: 'https://jwqjtzmafjrsgszksekc.supabase.co',
-    publishableKey: 'sb_publishable_AcEvoHJvZhNSNsFdgOpAIw_6u5I8KhJ',
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
   );
 
   listenForPasswordRecovery();

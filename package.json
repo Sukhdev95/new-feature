@@ -9,11 +9,9 @@
     "build": "npm run build --workspace=apps/admin_web",
     "lint": "npm run lint --workspace=apps/admin_web"
   },
-  "dependencies": {
+  "devDependencies": {
+    "supabase": "^3.5.0",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5"
-  },
-  "devDependencies": {
-    "supabase": "^3.5.0"
   }
 }

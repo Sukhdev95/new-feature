@@ -18,12 +18,17 @@ export default function ReportedQuestionsPage() {
       .order('created_at')
       .limit(100)
     if (error) return setMessage(error.message)
+    if (!data.length) {
+      setReports([])
+      setMessage('कोई खुली report नहीं है।')
+      return
+    }
     const ids = [...new Set(data.map((r) => r.question_id))]
     const questions = await supabase.from('questions').select('id,question_text,question_text_hi').in('id', ids)
     if (questions.error) return setMessage(questions.error.message)
     const texts = new Map(questions.data.map((q) => [q.id, q.question_text_hi || q.question_text]))
     setReports(data.map((r) => ({ ...r, text: texts.get(r.question_id) ?? 'Question उपलब्ध नहीं' })))
-    setMessage(data.length ? '' : 'कोई खुली report नहीं है।')
+    setMessage('')
   }, [])
 
   useEffect(() => {

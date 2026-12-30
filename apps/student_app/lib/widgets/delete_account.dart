@@ -52,16 +52,22 @@ Future<void> confirmAndDeleteAccount(BuildContext context) async {
   } catch (error) {
     debugPrint('DELETE ACCOUNT ERROR: $error');
     final details = error is FunctionException ? error.details : null;
-    final needsLogin = details is Map && details['code'] == 'RECENT_AUTH_REQUIRED';
+    final code = details is Map ? details['code'] : null;
+    final needsLogin = code == 'RECENT_AUTH_REQUIRED';
+    final isDisabled = code == 'ACCOUNT_DELETION_DISABLED';
     navigator.pop();
     messenger.showSnackBar(SnackBar(
       content: Text(needsLogin
           ? language.text(
               hi: 'सुरक्षा के लिए Logout करके दोबारा Login करें, फिर 15 मिनट के अंदर खाता हटाएँ।',
               en: 'For security, log out, log in again and delete within 15 minutes.')
-          : language.text(
-              hi: 'खाता नहीं हट सका। बाद में कोशिश करें या testkosh.app@gmail.com पर लिखें।',
-              en: 'Could not delete the account. Try later or write to testkosh.app@gmail.com.')),
+          : isDisabled
+              ? language.text(
+                  hi: 'खाता हटाने की सेवा अभी अस्थायी रूप से बंद है। सहायता के लिए testkosh.app@gmail.com पर लिखें।',
+                  en: 'Account deletion is temporarily unavailable. Contact testkosh.app@gmail.com for help.')
+              : language.text(
+                  hi: 'खाता नहीं हट सका। बाद में कोशिश करें या testkosh.app@gmail.com पर लिखें।',
+                  en: 'Could not delete the account. Try later or write to testkosh.app@gmail.com.')),
     ));
     return;
   }

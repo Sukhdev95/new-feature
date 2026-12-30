@@ -1,18 +1,28 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_navigation.dart';
 import '../services/language_service.dart';
 
+StreamSubscription<AuthState>? _recoverySubscription;
+
 // Reset Email का link खुलने पर नया Password वाली Screen दिखाएँ।
 void listenForPasswordRecovery() {
-  Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+  _recoverySubscription?.cancel();
+  _recoverySubscription =
+      Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
     if (data.event != AuthChangeEvent.passwordRecovery) return;
-    // App अभी खुल रही हो तो Navigator बनने तक रुकें।
-    while (testKoshNavigatorKey.currentState == null) {
+    // App अभी खुल रही हो तो Navigator बनने तक अधिकतम 5 सेकंड रुकें।
+    var attempts = 0;
+    while (testKoshNavigatorKey.currentState == null && attempts < 25) {
+      attempts++;
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    testKoshNavigatorKey.currentState!.push(
+    final navigator = testKoshNavigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(
       MaterialPageRoute(builder: (_) => const ResetPasswordScreen()),
     );
   }, onError: (Object error) => debugPrint('RECOVERY ERROR: $error'));

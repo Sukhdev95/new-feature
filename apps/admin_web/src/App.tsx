@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen, Eye, EyeOff, History } from 'lucide-react'
+import { FileText, Users, LogOut, ShieldCheck, RefreshCw, ClipboardList, TrendingUp, Bell, Moon, Sun, Home, GraduationCap, BookOpen, Eye, EyeOff, History, Flag } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 // Test Management Page — इसमें Subjects, Question Bank और Review के Tools भी उपलब्ध हैं।
 const TestsPage = lazy(() => import('./pages/TestsPage'))
@@ -73,7 +73,27 @@ function TestKoshMark({ size = 30 }: { size?: number }) {
 }
 
 export default function App() {
-  const [selectedPage, setSelectedPage] = useState('dashboard')
+  const validPages = ['dashboard', 'subjects', 'tests', 'students', 'analytics', 'notifications', 'review-queue', 'review-history', 'reports']
+  const [selectedPage, setSelectedPage] = useState(() => {
+    const hash = window.location.hash.replace(/^#\/?/, '')
+    return validPages.includes(hash) ? hash : 'dashboard'
+  })
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace(/^#\/?/, '')
+      setSelectedPage(validPages.includes(hash) ? hash : 'dashboard')
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  useEffect(() => {
+    const nextHash = selectedPage === 'dashboard' ? '' : `#/${selectedPage}`
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search)
+    }
+  }, [selectedPage])
   // Admin के लिए Light और Dark Theme की Preference सुरक्षित रखें
   const [adminTheme, setAdminTheme] = useState<'light' | 'dark'>(() => {
     const savedTheme = localStorage.getItem('testkosh-admin-theme')
@@ -90,9 +110,11 @@ export default function App() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [admin, setAdmin] = useState(false)
   const [sessionEmail, setSessionEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [authError, setAuthError] = useState('')
   // Recent Student Activity की States
   const [recentActivities, setRecentActivities] = useState<Activity[]>([])
   const [activityLoading, setActivityLoading] = useState(false)
@@ -123,7 +145,7 @@ export default function App() {
   }, [message])
 
   // Check करें कि Login User authorized Admin है या नहीं
-  async function checkAdmin(userId: string, userEmail = '') {
+  async function checkAdmin(userId: string, userEmail = ''): Promise<'allowed' | 'unauthorized' | 'error'> {
     // केवल Active Admin को Dashboard Access दें
     const { data, error } = await supabase
       .from('admin_users')
@@ -133,16 +155,24 @@ export default function App() {
       .eq('role', 'admin')
       .maybeSingle()
 
-    if (error || !data) {
+    if (error) {
+      console.error('Admin verification query failed:', error.message)
       setAdmin(false)
-      setMessage('इस Account को Admin Access नहीं मिला है।')
-      return false
+      setAuthError('Admin access verify नहीं हो सका। Network connection जाँचें और दोबारा कोशिश करें।')
+      return 'error'
+    }
+
+    if (!data) {
+      setAdmin(false)
+      setAuthError('इस Account को Admin Access नहीं मिला है।')
+      return 'unauthorized'
     }
 
     setAdmin(true)
     setSessionEmail(userEmail)
+    setAuthError('')
     setMessage('')
-    return true
+    return 'allowed'
   }
 
   // Existing Session और Auth Events को एक जगह सुरक्षित तरीके से Handle करें
@@ -171,13 +201,13 @@ export default function App() {
         ) {
           window.setTimeout(async () => {
             if (!isMounted) return
-            const allowed = await checkAdmin(
+            const status = await checkAdmin(
               session.user.id,
               session.user.email ?? '',
             )
-            if (!allowed) {
+            if (status === 'unauthorized') {
               await supabase.auth.signOut()
-              if (isMounted) setMessage('इस Account को Admin Access नहीं मिला है।')
+              if (isMounted) setAuthError('इस Account को Admin Access नहीं मिला है।')
             }
           }, 0)
         }
@@ -189,7 +219,7 @@ export default function App() {
         if (isMounted) {
           setAdmin(false)
           setSessionEmail('')
-          setMessage(
+          setAuthError(
             'Supabase Configuration Missing: apps/admin_web/.env.local में VITE_SUPABASE_URL और VITE_SUPABASE_ANON_KEY जोड़ें।',
           )
           setLoading(false)
@@ -202,15 +232,15 @@ export default function App() {
         if (error) throw error
 
         if (data.session?.user) {
-          const allowed = await checkAdmin(
+          const status = await checkAdmin(
             data.session.user.id,
             data.session.user.email ?? '',
           )
 
           // पहले से मौजूद लेकिन Unauthorized Session को खुला न छोड़ें
-          if (!allowed) {
+          if (status === 'unauthorized') {
             await supabase.auth.signOut()
-            if (isMounted) setMessage('इस Account को Admin Access नहीं मिला है।')
+            if (isMounted) setAuthError('इस Account को Admin Access नहीं मिला है।')
           }
         } else {
           setAdmin(false)
@@ -238,13 +268,13 @@ export default function App() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
     if (!isSupabaseConfigured) {
-      setMessage(
+      setAuthError(
         'Supabase Configuration Missing: apps/admin_web/.env.local में VITE_SUPABASE_URL और VITE_SUPABASE_ANON_KEY जोड़ें।',
       )
       return
     }
-    setLoading(true)
-    setMessage('')
+    setIsSubmitting(true)
+    setAuthError('')
 
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
@@ -252,20 +282,20 @@ export default function App() {
     })
 
     if (error || !data.user) {
-      setMessage(error?.message ?? 'Login नहीं हो पाया।')
-      setLoading(false)
+      setAuthError(error?.message ?? 'Login नहीं हो पाया।')
+      setIsSubmitting(false)
       return
     }
 
-    const allowed = await checkAdmin(data.user.id, data.user.email ?? '')
+    const status = await checkAdmin(data.user.id, data.user.email ?? '')
 
-    // Unauthorized User को Session से बाहर करें
-    if (!allowed) {
+    // केवल Unauthorized User को Session से बाहर करें
+    if (status === 'unauthorized') {
       await supabase.auth.signOut()
-      setMessage('इस Account को Admin Access नहीं मिला है।')
+      setAuthError('इस Account को Admin Access नहीं मिला है।')
     }
 
-    setLoading(false)
+    setIsSubmitting(false)
   }
 
   // Supabase से Platform के वास्तविक Statistics प्राप्त करें
@@ -485,10 +515,10 @@ export default function App() {
             </button>
           </div>
 
-          {message && <div className="error-message">{message}</div>}
+          {(authError || message) && <div className="error-message">{authError || message}</div>}
 
-          <button className="primary-button" disabled={loading}>
-            Login to Dashboard
+          <button className="primary-button" disabled={isSubmitting}>
+            {isSubmitting ? 'Logging in...' : 'Login to Dashboard'}
           </button>
         </form>
       </main>
@@ -500,7 +530,7 @@ export default function App() {
     { title: 'Total Students', value: stats.students, detail: 'Registered learners', icon: Users, page: 'students' },
     { title: 'Total Subjects', value: stats.subjects, detail: 'Independent subjects', icon: FileText, page: 'subjects' },
     { title: 'Total Tests', value: stats.tests, detail: 'Created test papers', icon: ClipboardList, page: 'tests' },
-    { title: 'Total Questions', value: stats.questions, detail: 'Question bank', icon: FileText, page: 'tests' },
+    { title: 'Total Questions', value: stats.questions, detail: 'Question bank', icon: FileText, page: 'review-queue' },
     { title: 'Total Attempts', value: stats.attempts, detail: 'Submitted attempts', icon: TrendingUp, page: 'analytics' },
     { title: 'Pending Reviews', value: stats.pendingReviews, detail: 'Questions awaiting verification', icon: ShieldCheck, page: 'review-queue', review: true },
   ]
@@ -606,7 +636,13 @@ export default function App() {
     <span>Review History</span>
   </button>
 
-  <button className={`menu-item ${selectedPage === 'reports' ? 'active' : ''}`} onClick={() => setSelectedPage('reports')}>
+  <button
+    className={`menu-item ${selectedPage === 'reports' ? 'active' : ''}`}
+    title="Reported Questions"
+    aria-label="Reported Questions"
+    onClick={() => setSelectedPage('reports')}
+  >
+    <Flag size={19} />
     <span>Reported Questions</span>
   </button>
 
