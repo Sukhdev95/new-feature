@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -749,6 +750,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
 
       // Supabase से Student का Session समाप्त करना
+      try {
+        await FlutterLocalNotificationsPlugin().cancel(id: 7001);
+      } catch (_) {}
       await supabase.auth.signOut();
 
       if (!mounted) return;

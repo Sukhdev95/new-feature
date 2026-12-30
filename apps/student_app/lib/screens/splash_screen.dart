@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:in_app_update/in_app_update.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,9 +21,23 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
     bool _isLoggedIn = false;
 
+  Future<void> _checkForUpdate() async {
+    if (kIsWeb) return;
+    try {
+      final info = await InAppUpdate.checkForUpdate();
+      if (info.updateAvailability == UpdateAvailability.updateAvailable &&
+          info.immediateUpdateAllowed) {
+        await InAppUpdate.performImmediateUpdate();
+      }
+    } catch (error) {
+      debugPrint('UPDATE CHECK: $error');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _checkForUpdate();
     try {
       _isLoggedIn = Supabase.instance.client.auth.currentUser != null;
     } catch (_) {

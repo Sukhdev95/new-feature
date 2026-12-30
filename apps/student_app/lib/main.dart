@@ -1,4 +1,5 @@
 
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -15,6 +16,7 @@ import 'screens/splash_screen.dart';
 import 'app_navigation.dart';
 import 'services/language_service.dart';
 import 'services/theme_service.dart';
+import 'screens/reset_password.dart';
 
 // Background में आने वाली FCM Notification Handle करने का Function
 // यह Function main() के बाहर होना जरूरी है।
@@ -38,6 +40,14 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  if (!kIsWeb) {
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  }
+
   // Android में Background Notification Handler Register करें।
   // Web पर अभी FCM Background Handler Register नहीं करेंगे।
   if (!kIsWeb) {
@@ -59,6 +69,7 @@ Future<void> main() async {
     publishableKey: 'sb_publishable_AcEvoHJvZhNSNsFdgOpAIw_6u5I8KhJ',
   );
 
+  listenForPasswordRecovery();
   runApp(const TestKoshApp());
 }
 
