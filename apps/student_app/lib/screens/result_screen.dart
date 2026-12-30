@@ -397,15 +397,10 @@ class _ResultScreenState extends State<ResultScreen> {
               ? Map<String, dynamic>.from(result['test_meta'] as Map)
               : null;
 
-          final displayTitle = testMeta != null
-              ? (language.isHindi
-                  ? ((testMeta['title_hi']?.toString().trim().isNotEmpty == true)
-                      ? testMeta['title_hi'].toString()
-                      : widget.testTitle)
-                  : ((testMeta['title_en']?.toString().trim().isNotEmpty == true)
-                      ? testMeta['title_en'].toString()
-                      : widget.testTitle))
-              : widget.testTitle;
+          final displayTitle =
+              testMeta?['title_hi']?.toString().trim().isNotEmpty == true
+                  ? testMeta!['title_hi'].toString()
+                  : widget.testTitle;
 
           // Supabase से आए मौजूदा Result fields ही उपयोग किए जा रहे हैं।
           final totalQuestions =

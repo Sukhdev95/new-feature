@@ -165,14 +165,9 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
   }
 
   Future<void> _openTest(Map<String, dynamic> test) async {
-    final language = LanguageService.of(context);
-    final localizedTitle = language.isHindi
-        ? (test['title_hi']?.toString().trim().isNotEmpty == true
-            ? test['title_hi'].toString()
-            : test['title']?.toString() ?? widget.titleEnglish)
-        : (test['title_en']?.toString().trim().isNotEmpty == true
-            ? test['title_en'].toString()
-            : test['title']?.toString() ?? widget.titleEnglish);
+        final localizedTitle = test['title_hi']?.toString().trim().isNotEmpty == true
+        ? test['title_hi'].toString()
+        : test['title']?.toString() ?? widget.titleEnglish;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -211,13 +206,9 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
   }
 
   Widget _testCard(Map<String, dynamic> test, dynamic language) {
-    final title = language.isHindi
-        ? (test['title_hi']?.toString().trim().isNotEmpty == true
-            ? test['title_hi'].toString()
-            : test['title']?.toString() ?? widget.titleEnglish)
-        : (test['title_en']?.toString().trim().isNotEmpty == true
-            ? test['title_en'].toString()
-            : test['title']?.toString() ?? widget.titleEnglish);
+    final title = test['title_hi']?.toString().trim().isNotEmpty == true
+        ? test['title_hi'].toString()
+        : test['title']?.toString() ?? widget.titleEnglish;
     final questions = _toInt(test['total_questions']);
     final duration = _toInt(test['duration_minutes']);
     final marks = _toInt(test['total_marks']);

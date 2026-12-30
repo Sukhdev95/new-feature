@@ -859,13 +859,9 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
     );
 
     final language = LanguageService.of(context);
-    final testTitle = language.isHindi
-        ? (item['test_title_hi'] as String? ??
-            item['test_title'] as String? ??
-            'Test')
-        : (item['test_title_en'] as String? ??
-            item['test_title'] as String? ??
-            'Test');
+    final testTitle = item['test_title_hi'] as String? ??
+        item['test_title'] as String? ??
+        'Test';
     final examName = item['exam_name'] as String? ?? '';
     final attemptNumber = _toInt(item['attempt_number']);
 

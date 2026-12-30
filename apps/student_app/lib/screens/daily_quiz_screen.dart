@@ -105,10 +105,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
     final hi = quiz['title_hi']?.toString().trim() ?? '';
     final en = quiz['title_en']?.toString().trim() ?? '';
     final fallback = quiz['title']?.toString().trim() ?? 'Daily Quiz';
-    if (language.isHindi) {
-      return hi.isNotEmpty ? hi : (fallback.isNotEmpty ? fallback : en);
-    }
-    return en.isNotEmpty ? en : (fallback.isNotEmpty ? fallback : hi);
+    return hi.isNotEmpty ? hi : (fallback.isNotEmpty ? fallback : en);
   }
 
   // Instructions से वापस आने पर Quiz list और latest Attempt status दोबारा Load करें।
