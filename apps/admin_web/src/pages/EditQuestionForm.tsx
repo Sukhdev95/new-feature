@@ -16,13 +16,13 @@ type FormValue = {
   source_name: string; source_title: string; source_url: string; source_page: string
   marks: string; negative_marks: string; correct_option: string
 }
-type Props = { questionId: string; onClose: () => void; onSaved: () => void; onNext?: () => void }
+type Props = { questionId: string; onClose: () => void; onSaved: () => void; onNext?: () => void; keepPublished?: boolean }
 
 const fieldStyle = { width: '100%', boxSizing: 'border-box' as const, padding: '10px 12px', border: '1px solid var(--admin-input-border)', borderRadius: '8px', fontSize: '14px', background: 'var(--admin-surface-raised)', color: 'var(--admin-text)' }
 const labelStyle = { display: 'grid', gap: '6px', fontSize: '13px', fontWeight: 600, color: 'var(--admin-label)' }
 const sectionStyle = { border: '1px solid var(--admin-border)', borderRadius: '10px', padding: '16px', marginBottom: '14px' }
 
-export default function EditQuestionForm({ questionId, onClose, onSaved, onNext }: Props) {
+export default function EditQuestionForm({ questionId, onClose, onSaved, onNext, keepPublished }: Props) {
   const [form, setForm] = useState<FormValue>({
     subject_id: '', topic_id: '', question_hi: '', question_en: '',
     explanation_hi: '', explanation_en: '', question_origin: 'practice',
@@ -300,7 +300,7 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext 
       if (approveError) throw approveError
 
       // केवल वास्तविक Question Content बदलने पर जुड़े Published Tests को Draft करें।
-      if (contentChanged) {
+      if (contentChanged && !keepPublished) {
         const { data: linkedTests, error: linkedTestsError } = await supabase
           .from('test_questions')
           .select('test_id')

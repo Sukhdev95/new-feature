@@ -1135,7 +1135,9 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
       MaterialPageRoute(
         builder: (_) => TestInstructionsScreen(
           testId: test['id'].toString(),
-          testTitle: test['title']?.toString() ?? 'Mock Test',
+          testTitle: test['title_hi']?.toString().trim().isNotEmpty == true
+              ? test['title_hi'].toString()
+              : test['title']?.toString() ?? 'Mock Test',
           examName: widget.subjectName,
           description: test['description']?.toString() ?? '',
           durationMinutes: (test['duration_minutes'] as num?)?.toInt() ?? 0,
@@ -1178,7 +1180,9 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
   }
 
   Widget _buildTestCard(Map<String, dynamic> test) {
-    final title = test['title']?.toString() ?? 'Mock Test';
+    final title = test['title_hi']?.toString().trim().isNotEmpty == true
+        ? test['title_hi'].toString()
+        : test['title']?.toString() ?? 'Mock Test';
     final description = test['description']?.toString().trim() ?? '';
     final type = test['test_type']?.toString() ?? 'unclassified';
     final questionCount = (test['total_questions'] as num?)?.toInt() ?? 0;
@@ -1537,22 +1541,25 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                 Text('अपनी तैयारी के अनुसार Test Type और Status चुनें',
                   style: TextStyle(color: this.context.tk.textSecondary, fontSize: 12)),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 3,
-                  children: [
-                    _buildTestTypeChip(tests, 'all', 'All'),
-                    _buildTestTypeChip(tests, 'pyq', 'PYQ'),
-                    _buildTestTypeChip(tests, 'practice_test', 'Practice'),
-                    _buildTestTypeChip(tests, 'mixed', 'Mixed'),
-                    _buildTestTypeChip(tests, 'unclassified', 'Other'),
-                  ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 7,
+                    children: [
+                      _buildTestTypeChip(tests, 'all', 'All'),
+                      _buildTestTypeChip(tests, 'pyq', 'PYQ'),
+                      _buildTestTypeChip(tests, 'practice_test', 'Practice'),
+                      _buildTestTypeChip(tests, 'mixed', 'Mixed'),
+                      _buildTestTypeChip(tests, 'unclassified', 'Other'),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 4,
-                  children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 7,
+                    children: [
                     for (final option in const [
                       ('all', 'All Status'),
                       ('unattempted', 'Unattempted'),
@@ -1578,6 +1585,7 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
                         ),
                       ),
                   ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(children: [

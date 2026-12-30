@@ -75,7 +75,8 @@ class _ReportQuestionSheetState extends State<_ReportQuestionSheet> {
             ),
           ),
         );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('REPORT ERROR: $error');
       if (!mounted) return;
       setState(() {
         _submitting = false;
