@@ -251,6 +251,43 @@ export default function EditQuestionForm({ questionId, onClose, onSaved, onNext,
     )
   if (answerUpsertError) throw answerUpsertError
 
+      // Explanation save करें (मौजूदा row हो तो update, वरना insert; दोनों खाली हों तो delete)
+      const explanationHi = form.explanation_hi.trim()
+      const explanationEn = form.explanation_en.trim()
+      if (explanationHi || explanationEn) {
+        const explanationPayload = {
+          explanation_text: explanationHi || explanationEn,
+          explanation_text_hi: explanationHi || null,
+          explanation_text_en: explanationEn || null,
+        }
+        const { data: existingExplanations, error: explanationLookupError } = await supabase
+          .from('question_explanations')
+          .select('id')
+          .eq('question_id', questionId)
+          .limit(1)
+        if (explanationLookupError) throw explanationLookupError
+
+        const existingExplanationId = existingExplanations?.[0]?.id
+        if (existingExplanationId) {
+          const { error: explanationUpdateError } = await supabase
+            .from('question_explanations')
+            .update(explanationPayload)
+            .eq('id', existingExplanationId)
+          if (explanationUpdateError) throw explanationUpdateError
+        } else {
+          const { error: explanationInsertError } = await supabase
+            .from('question_explanations')
+            .insert({ question_id: questionId, ...explanationPayload })
+          if (explanationInsertError) throw explanationInsertError
+        }
+      } else {
+        const { error: explanationDeleteError } = await supabase
+          .from('question_explanations')
+          .delete()
+          .eq('question_id', questionId)
+        if (explanationDeleteError) throw explanationDeleteError
+      }
+
       // Source Details वैकल्पिक हैं।
       const hasSourceDetails = Boolean(form.source_name.trim() || form.source_title.trim() || form.source_url.trim() || form.source_page.trim())
       if (hasSourceDetails) {
