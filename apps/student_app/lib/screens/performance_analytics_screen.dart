@@ -6,7 +6,6 @@ import 'testkosh_theme.dart';
 // App की चुनी हुई Hindi/English भाषा के लिए
 import '../services/language_service.dart';
 
-part 'analytics/performance_trend_painter.dart';
 
 
 class PerformanceAnalyticsScreen extends StatefulWidget {
@@ -42,7 +41,6 @@ class _PerformanceAnalyticsScreenState
   bool _showOnlyWeakTopics = false;
 
   // 0 = सभी Tests, अन्यथा चुने गए हाल के Tests
-  int _trendRange = 5;
 
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
@@ -810,242 +808,6 @@ class _PerformanceAnalyticsScreenState
     return '$minutesPart:$secondsPart';
   }
 
-  Map<String, dynamic>? get bestTest {
-    if (trendData.isEmpty) return null;
-    return trendData.reduce(
-      (a, b) => _scorePercentage(a) >= _scorePercentage(b) ? a : b,
-    );
-  }
-
-  Map<String, dynamic>? get lowestTest {
-    if (trendData.isEmpty) return null;
-    return trendData.reduce(
-      (a, b) => _scorePercentage(a) <= _scorePercentage(b) ? a : b,
-    );
-  }
-
-  // पहले और आखिरी Test के Score का अंतर
-  double? get scoreImprovement {
-    if (trendData.length < 2) return null;
-    return _scorePercentage(trendData.last) -
-        _scorePercentage(trendData.first);
-  }
-
-  // Performance Trend और Improvement Summary
-  Widget performanceTrendCard() {
-    if (isTrendLoading) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(20),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
-    if (trendErrorMessage != null) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Performance Trend उपलब्ध नहीं है।',
-                style: TextStyle(fontWeight: FontWeight.bold, color: navy),
-              ),
-              const SizedBox(height: 8),
-              Text(trendErrorMessage!, maxLines: 3,
-                  overflow: TextOverflow.ellipsis),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: loadPerformanceTrend,
-                  child: const Text('Retry'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (trendData.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('अभी कोई Submitted Test History उपलब्ध नहीं है।'),
-        ),
-      );
-    }
-
-    // Chart में चुनी हुई अवधि के Tests दिखाएँ
-    final visibleTrendData = _trendRange == 0
-        ? trendData
-        : trendData.length > _trendRange
-            ? trendData.sublist(trendData.length - _trendRange)
-            : trendData;
-    final scores = visibleTrendData.map(_scorePercentage).toList();
-    final accuracies = visibleTrendData.map(_accuracyPercentage).toList();
-    final improvement = scoreImprovement ?? 0;
-    final improvementText = improvement > 0
-        ? '+${improvement.toStringAsFixed(1)}%'
-        : '${improvement.toStringAsFixed(1)}%';
-    final improvementColor = improvement > 0
-        ? context.tk.success
-        : improvement < 0
-            ? context.tk.error
-            : context.tk.textMuted;
-
-    return Column(
-      children: [
-        Card(
-          margin: const EdgeInsets.symmetric(vertical: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Performance Trend',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: navy,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'आपके ${trendData.length} Submitted Tests का Progress',
-                  style: TextStyle(color: context.tk.textMuted),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 18,
-                  runSpacing: 8,
-                  children: [
-                    _TrendLegend(color: navy, label: 'Score'),
-                    _TrendLegend(color: orange, label: 'Accuracy'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Last 5'),
-                        selected: _trendRange == 5,
-                        onSelected: (_) => setState(() => _trendRange = 5),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Last 10'),
-                        selected: _trendRange == 10,
-                        onSelected: (_) => setState(() => _trendRange = 10),
-                      ),
-                      ChoiceChip(
-                        label: const Text('All'),
-                        selected: _trendRange == 0,
-                        onSelected: (_) => setState(() => _trendRange = 0),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 200,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _PerformanceTrendPainter(scores, accuracies, context.tk),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'पहला: ${scores.first.toStringAsFixed(1)}%',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    Text(
-                      'आखिरी: ${scores.last.toStringAsFixed(1)}%',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Best, Lowest और Overall Improvement
-        Row(
-          children: [
-            Expanded(
-              child: _trendSummaryTile(
-                'Best Score',
-                '${_scorePercentage(bestTest!).toStringAsFixed(1)}%',
-                Icons.emoji_events_outlined,
-                context.tk.success,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _trendSummaryTile(
-                'Lowest Score',
-                '${_scorePercentage(lowestTest!).toStringAsFixed(1)}%',
-                Icons.trending_down,
-                context.tk.accent,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _trendSummaryTile(
-          'Improvement (First to Latest)',
-          trendData.length < 2 ? 'दो Tests आवश्यक हैं' : improvementText,
-          Icons.insights_outlined,
-          trendData.length < 2 ? context.tk.textMuted : improvementColor,
-        ),
-      ],
-    );
-  }
-
-  // Trend Summary के लिए छोटा Card
-  Widget _trendSummaryTile(
-    String title,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.tk.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(title, style: TextStyle(fontSize: 11)),
-        ],
-      ),
-    );
-  }
-
   // पुराने Submitted Tests की पूरी History
   // Test History को सीमित रखें; जरूरत पर पूरी History खोलें
   Widget testHistoryCard() {
@@ -1420,8 +1182,6 @@ class _PerformanceAnalyticsScreenState
                             ],
                           ),
                         ),
-                        sectionHeading(language.text(hi: 'प्रदर्शन में बदलाव', en: 'Performance Trend & Improvement')),
-                        performanceTrendCard(),
 
                       ] else ...[
                         const SizedBox(height: 20),
@@ -1532,8 +1292,6 @@ class _PerformanceAnalyticsScreenState
                               ),
                             ],
                           ),
-                        sectionHeading(language.text(hi: 'प्रदर्शन में बदलाव', en: 'Performance Trend & Improvement')),
-                        performanceTrendCard(),
                         sectionHeading(language.text(hi: 'टेस्ट इतिहास', en: 'Test History')),
                         testHistoryCard(),
                         sectionHeading(language.text(hi: 'सुधार के सुझाव', en: 'Recommended Actions')),
