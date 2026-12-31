@@ -33,6 +33,7 @@ type Attempt = {
 
 type StudentPerformance = {
   user_id: string
+  student_code?: string | null
   student_name: string
   mobile_number: string
   attempts: number
@@ -47,7 +48,7 @@ export default function AnalyticsPage() {
   const [attempts, setAttempts] = useState<Attempt[]>([])
   // Student ID से Profile Details दिखाने के लिए Cache
   const [studentProfiles, setStudentProfiles] = useState<
-    Record<string, { full_name: string | null; mobile_number: string | null }>
+    Record<string, { full_name: string | null; mobile_number: string | null; student_code?: string | null }>
   >({})
 
   // Report Filters के लिए State
@@ -120,22 +121,33 @@ export default function AnalyticsPage() {
       )
       const profileMap: Record<
         string,
-        { full_name: string | null; mobile_number: string | null }
+        { full_name: string | null; mobile_number: string | null; student_code?: string | null }
       > = {}
 
       for (let index = 0; index < userIds.length; index += 100) {
         const batchIds = userIds.slice(index, index + 100)
-        const { data: profiles, error: profileError } = await supabase
+        const withCode = await supabase
           .from('profiles')
-          .select('id, full_name, mobile_number')
+          .select('id, full_name, mobile_number, student_code')
           .in('id', batchIds)
 
-        if (profileError) throw profileError
+        let profiles: { id: string; full_name: string | null; mobile_number: string | null; student_code?: string | null }[] | null = null
+        if (withCode.error) {
+          const fallback = await supabase
+            .from('profiles')
+            .select('id, full_name, mobile_number')
+            .in('id', batchIds)
+          if (fallback.error) throw fallback.error
+          profiles = fallback.data
+        } else {
+          profiles = withCode.data
+        }
 
         ;(profiles ?? []).forEach((profile) => {
           profileMap[profile.id] = {
             full_name: profile.full_name,
             mobile_number: profile.mobile_number,
+            student_code: profile.student_code ?? null,
           }
         })
       }
@@ -196,7 +208,7 @@ export default function AnalyticsPage() {
     const rows = filteredAttempts.map((attempt) => [
       attempt.user_id ? (studentProfiles[attempt.user_id]?.full_name ?? 'Name not available') : 'Deleted Student',
       attempt.user_id ? (studentProfiles[attempt.user_id]?.mobile_number ?? '') : '',
-      attempt.user_id ?? 'deleted',
+      attempt.user_id ? (studentProfiles[attempt.user_id]?.student_code || attempt.user_id) : 'deleted',
       attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Unknown Test',
       Number(attempt.obtained_marks ?? 0),
       Number(attempt.total_marks ?? 0),
@@ -248,7 +260,7 @@ export default function AnalyticsPage() {
       idx + 1,
       student.student_name,
       student.mobile_number || '',
-      student.user_id,
+      student.student_code || student.user_id,
       student.attempts,
       student.averagePercentage.toFixed(2),
     ])
@@ -339,6 +351,7 @@ export default function AnalyticsPage() {
     const studentMatch =
       !searchText ||
       (attempt.user_id ?? 'deleted student').toLowerCase().includes(searchText) ||
+      (profile?.student_code ?? '').toLowerCase().includes(searchText) ||
       (profile?.full_name ?? '').toLowerCase().includes(searchText) ||
       (profile?.mobile_number ?? '').toLowerCase().includes(searchText)
 
@@ -375,6 +388,7 @@ export default function AnalyticsPage() {
     } else {
       studentMap.set(attempt.user_id, {
         user_id: attempt.user_id,
+        student_code: studentProfiles[attempt.user_id]?.student_code ?? null,
         student_name:
           studentProfiles[attempt.user_id]?.full_name || 'Name not available',
         mobile_number: studentProfiles[attempt.user_id]?.mobile_number || '',
@@ -670,7 +684,7 @@ export default function AnalyticsPage() {
                     <td style={styles.td}>{student.student_name}</td>
                     <td style={styles.td}>{student.mobile_number || '-'}</td>
                     <td style={styles.td}>
-                      {student.user_id.slice(0, 8)}...
+                      {student.student_code || `${student.user_id.slice(0, 8)}...`}
                     </td>
                     <td style={styles.td}>{student.attempts}</td>
                     <td style={styles.td}>

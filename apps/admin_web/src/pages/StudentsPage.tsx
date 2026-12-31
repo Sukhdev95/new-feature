@@ -21,6 +21,7 @@ import { supabase } from '../lib/supabase'
 // Admin RPC से मिलने वाले Student Data का Type
 type Student = {
   student_id: string
+  student_code?: string | null
   email: string
   full_name: string
   mobile_number: string
@@ -87,10 +88,11 @@ export default function StudentsPage() {
     setError('')
 
     try {
-      // Student Directory और Account Status दोनों को सुरक्षित रूप से पढ़ें
-      const [studentsResult, statusResult] = await Promise.all([
+      // Student Directory, Account Status और Short Student Code सुरक्षित रूप से पढ़ें
+      const [studentsResult, statusResult, codeResult] = await Promise.all([
         supabase.rpc('get_admin_students'),
         supabase.from('student_account_status').select('user_id, status'),
+        supabase.from('profiles').select('id, student_code'),
       ])
 
       if (studentsResult.error) throw studentsResult.error
@@ -99,10 +101,18 @@ export default function StudentsPage() {
       const statusMap = new Map(
         (statusResult.data ?? []).map((row) => [row.user_id, row.status]),
       )
+      const codeMap = new Map<string, string>(
+        !codeResult.error
+          ? ((codeResult.data ?? []) as { id: string; student_code: string | null }[])
+              .filter((row) => Boolean(row.student_code))
+              .map((row) => [row.id, row.student_code as string])
+          : [],
+      )
 
       setStudents(
         ((studentsResult.data ?? []) as Omit<Student, 'account_status'>[]).map((student) => ({
           ...student,
+          student_code: student.student_code || codeMap.get(student.student_id) || null,
           // Status Table में Row न होने पर Account Active माना जाएगा
           account_status: statusMap.get(student.student_id) === 'blocked' ? 'blocked' : 'active',
         })),
@@ -186,7 +196,9 @@ export default function StudentsPage() {
       const matchesSearch =
         (student.full_name || '').toLowerCase().includes(searchText) ||
         (student.email || '').toLowerCase().includes(searchText) ||
-        (student.mobile_number || '').includes(searchText)
+        (student.mobile_number || '').includes(searchText) ||
+        (student.student_code || '').toLowerCase().includes(searchText) ||
+        (student.student_id || '').toLowerCase().includes(searchText)
 
       const attemptCount = Number(student.total_attempts ?? 0)
       const matchesFilter =
@@ -393,7 +405,7 @@ export default function StudentsPage() {
       student.full_name || 'Name Not Available',
       student.email || '',
       student.mobile_number || '',
-      student.student_id,
+      student.student_code || student.student_id,
       formatDate(student.registered_at),
       Number(student.total_attempts ?? 0),
       Number(student.total_attempts ?? 0) > 0 ? 'Active' : 'Not Started',
@@ -794,7 +806,9 @@ export default function StudentsPage() {
                           </span>
                           <div>
                             <strong>{student.full_name || 'Name Not Available'}</strong>
-                            <small>ID: {student.student_id.slice(0, 8)}...</small>
+                            <small>
+                              ID: {student.student_code || `${student.student_id.slice(0, 8)}...`}
+                            </small>
                           </div>
                         </div>
                       </td>
@@ -871,7 +885,9 @@ export default function StudentsPage() {
         <section className="students-details-panel">
           <div className="students-details-heading">
             <div>
-              <span className="students-section-kicker">STUDENT PROFILE</span>
+              <span className="students-section-kicker">
+                STUDENT PROFILE · {selectedStudent.student_code || `${selectedStudent.student_id.slice(0, 8)}...`}
+              </span>
               <h2>{selectedStudent.full_name || 'Name Not Available'}</h2>
               <p>इस Student की registration details और test history</p>
             </div>

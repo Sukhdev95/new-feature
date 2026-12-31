@@ -33,6 +33,7 @@ export default function SupportTicketsPage() {
   const [notice, setNotice] = useState('')
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
+  const [studentCodes, setStudentCodes] = useState<Record<string, string>>({})
 
   const loadTickets = useCallback(async () => {
     setLoading(true)
@@ -53,6 +54,21 @@ export default function SupportTicketsPage() {
       setNoteDrafts(
         Object.fromEntries(rows.map((row) => [row.id, row.admin_note ?? ''])),
       )
+
+      const userIds = Array.from(new Set(rows.map((row) => row.user_id).filter(Boolean)))
+      if (userIds.length > 0) {
+        const codeRes = await supabase
+          .from('profiles')
+          .select('id, student_code')
+          .in('id', userIds)
+        if (!codeRes.error) {
+          const map: Record<string, string> = {}
+          for (const profile of (codeRes.data ?? []) as { id: string; student_code: string | null }[]) {
+            if (profile.student_code) map[profile.id] = profile.student_code
+          }
+          setStudentCodes(map)
+        }
+      }
     }
 
     setLoading(false)
@@ -256,7 +272,7 @@ export default function SupportTicketsPage() {
                     </span>
                   </div>
                   <small style={{ color: 'var(--admin-muted)', fontSize: 12 }}>
-                    Student ID: {ticket.user_id.slice(0, 8)}... · {formatDate(ticket.created_at)}
+                    Student ID: {studentCodes[ticket.user_id] || `${ticket.user_id.slice(0, 8)}...`} · {formatDate(ticket.created_at)}
                   </small>
                 </div>
 
