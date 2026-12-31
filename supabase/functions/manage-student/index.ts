@@ -4,14 +4,31 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
 
-function jsonResponse(data: unknown, status = 200) {
+function getCorsHeaders(req: Request) {
+  const requestOrigin = (req.headers.get("Origin") || "").trim().replace(/\/+$/, "");
+  let allowOrigin = "*";
+
+  if (allowedOrigins.length > 0) {
+    allowOrigin = allowedOrigins.includes(requestOrigin)
+      ? requestOrigin
+      : allowedOrigins[0];
+  }
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(data: unknown, status = 200, corsHeaders: Record<string, string>) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -22,12 +39,15 @@ function jsonResponse(data: unknown, status = 200) {
 }
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
+  const respond = (data: unknown, status = 200) => jsonResponse(data, status, corsHeaders);
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405);
+    return respond({ error: "Method not allowed" }, 405);
   }
 
   try {
@@ -43,7 +63,7 @@ Deno.serve(async (req: Request) => {
     const authHeader = req.headers.get("Authorization");
 
     if (!authHeader || !/^Bearer\s+\S+$/i.test(authHeader)) {
-      return jsonResponse({ error: "Valid Authorization token required" }, 401);
+      return respond({ error: "Valid Authorization token required" }, 401);
     }
 
     const token = authHeader.replace(/^Bearer\s+/i, "").trim();
@@ -56,7 +76,7 @@ Deno.serve(async (req: Request) => {
 
     if (userError || !user) {
       console.error("User verification failed:", userError?.message);
-      return jsonResponse({ error: "Invalid login session" }, 401);
+      return respond({ error: "Invalid login session" }, 401);
     }
 
     // 3. Verify Active Admin AND Admin Role
@@ -70,11 +90,11 @@ Deno.serve(async (req: Request) => {
 
     if (adminError) {
       console.error("Admin verification failed:", adminError.message);
-      return jsonResponse({ error: "Unable to verify admin access" }, 500);
+      return respond({ error: "Unable to verify admin access" }, 500);
     }
 
     if (!adminRecord) {
-      return jsonResponse({ error: "Active Admin access required" }, 403);
+      return respond({ error: "Active Admin access required" }, 403);
     }
 
     // 4. Parse and Validate Request Body
@@ -88,12 +108,12 @@ Deno.serve(async (req: Request) => {
         typeof parsedBody !== "object" ||
         Array.isArray(parsedBody)
       ) {
-        return jsonResponse({ error: "Invalid request body" }, 400);
+        return respond({ error: "Invalid request body" }, 400);
       }
 
       body = parsedBody as Record<string, unknown>;
     } catch {
-      return jsonResponse({ error: "Invalid JSON request body" }, 400);
+      return respond({ error: "Invalid JSON request body" }, 400);
     }
 
     const studentId =
@@ -109,24 +129,24 @@ Deno.serve(async (req: Request) => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
     if (!uuidPattern.test(studentId)) {
-      return jsonResponse({ error: "Valid student_id is required" }, 400);
+      return respond({ error: "Valid student_id is required" }, 400);
     }
 
     if (!["block", "unblock"].includes(action)) {
-      return jsonResponse({
+      return respond({
         error: "Action must be block or unblock",
       }, 400);
     }
 
     if (reason.length > 1000) {
-      return jsonResponse({
+      return respond({
         error: "Reason cannot exceed 1000 characters",
       }, 400);
     }
 
     // 5. Prevent Admin From Changing Own Account
     if (studentId === user.id) {
-      return jsonResponse({
+      return respond({
         error: "You cannot change your own account status",
       }, 400);
     }
@@ -136,7 +156,7 @@ Deno.serve(async (req: Request) => {
       await adminClient.auth.admin.getUserById(studentId);
 
     if (studentError || !student.user) {
-      return jsonResponse({ error: "Student account not found" }, 404);
+      return respond({ error: "Student account not found" }, 404);
     }
 
     // 7. Never Allow Admin Accounts to Be Blocked as Students
@@ -149,13 +169,13 @@ Deno.serve(async (req: Request) => {
 
     if (targetAdminError) {
       console.error("Target admin lookup failed:", targetAdminError.message);
-      return jsonResponse({
+      return respond({
         error: "Unable to verify target account permissions",
       }, 500);
     }
 
     if (targetAdmin) {
-      return jsonResponse({
+      return respond({
         error: "Admin accounts cannot be blocked from Student Management",
       }, 403);
     }
@@ -174,11 +194,11 @@ Deno.serve(async (req: Request) => {
     const isCurrentlyBlocked = currentStatus?.status === "blocked";
 
     if (action === "block" && isCurrentlyBlocked) {
-      return jsonResponse({ error: "Student is already blocked" }, 409);
+      return respond({ error: "Student is already blocked" }, 409);
     }
 
     if (action === "unblock" && !isCurrentlyBlocked) {
-      return jsonResponse({ error: "Student is not blocked" }, 409);
+      return respond({ error: "Student is not blocked" }, 409);
     }
 
     const newStatus = action === "block" ? "blocked" : "active";
@@ -255,7 +275,7 @@ Deno.serve(async (req: Request) => {
       console.error("History insert failed:", historyError.message);
     }
 
-    return jsonResponse({
+    return respond({
       success: true,
       message:
         action === "block"
@@ -271,7 +291,7 @@ Deno.serve(async (req: Request) => {
         ? error.message
         : "";
 
-    return jsonResponse({
+    return respond({
       error: detail
         ? `Internal server error while updating student account: ${detail}`
         : "Internal server error while updating student account",
