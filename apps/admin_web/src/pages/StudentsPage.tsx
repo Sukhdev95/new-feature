@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   ShieldBan,
   ShieldCheck,
+  KeyRound,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -49,6 +50,13 @@ type TestAttempt = {
 
 type StudentFilter = 'all' | 'attempted' | 'not-started'
 type AccountStatusFilter = 'all' | 'active' | 'blocked'
+
+type AccountHistoryRow = {
+  id: string
+  action: string
+  reason: string | null
+  created_at: string
+}
 type StudentSort = 'newest' | 'most_attempts' | 'name'
 
 export default function StudentsPage() {
@@ -66,6 +74,8 @@ export default function StudentsPage() {
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
   const [confirmingBlockId, setConfirmingBlockId] = useState<string | null>(null)
   const [statusNotice, setStatusNotice] = useState('')
+  const [accountHistory, setAccountHistory] = useState<AccountHistoryRow[]>([])
+  const [resettingPasswordId, setResettingPasswordId] = useState<string | null>(null)
 
   // Supabase के मौजूदा Admin RPC से Registered Students प्राप्त करें
   async function loadStudents() {
@@ -142,6 +152,19 @@ export default function StudentsPage() {
       if (queryError) throw queryError
 
       setAttempts((data ?? []) as unknown as TestAttempt[])
+
+      // Block / Unblock audit history सुरक्षित रूप से load करें
+      const { data: historyData, error: historyError } = await supabase
+        .from('student_account_history')
+        .select('id, action, reason, created_at')
+        .eq('student_id', student.student_id)
+        .order('created_at', { ascending: false })
+        .limit(20)
+      if (!historyError && historyData) {
+        setAccountHistory(historyData as AccountHistoryRow[])
+      } else {
+        setAccountHistory([])
+      }
     } catch (loadError) {
       console.error('Student Attempts Load Error:', loadError)
       setAttemptError(loadError instanceof Error ? loadError.message : 'Test Attempts Load नहीं हुए।')
@@ -232,7 +255,26 @@ export default function StudentsPage() {
     setSelectedStudent(null)
     setConfirmingBlockId(null)
     setAttempts([])
+    setAccountHistory([])
     setAttemptError('')
+  }
+
+  async function sendPasswordReset(student: Student) {
+    if (!student.email) {
+      setStatusNotice('इस Student का Email उपलब्ध नहीं है।')
+      return
+    }
+    setResettingPasswordId(student.student_id)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(student.email)
+      if (error) throw error
+      setStatusNotice(`Password reset link ${student.email} पर भेज दिया गया है।`)
+    } catch (err) {
+      console.error('Password Reset Error:', err)
+      setStatusNotice(err instanceof Error ? err.message : 'Password reset link नहीं भेजा जा सका।')
+    } finally {
+      setResettingPasswordId(null)
+    }
   }
 
   const studentStats = useMemo(() => {
@@ -827,6 +869,18 @@ export default function StudentsPage() {
                   <ShieldBan size={16} /> Block Account
                 </button>
               )}
+              {selectedStudent.email && (
+                <button
+                  type="button"
+                  className="students-close-button"
+                  disabled={resettingPasswordId === selectedStudent.student_id}
+                  onClick={() => void sendPasswordReset(selectedStudent)}
+                  title="Student के Email पर Password Reset Link भेजें"
+                >
+                  <KeyRound size={16} />
+                  {resettingPasswordId === selectedStudent.student_id ? 'Sending...' : 'Send Password Reset'}
+                </button>
+              )}
               <button className="students-close-button" type="button" onClick={closeStudentDetails}>
                 <X size={17} /> Close Details
               </button>
@@ -909,6 +963,38 @@ export default function StudentsPage() {
                 </tbody>
               </table>
             </div>
+          )}
+
+          {accountHistory.length > 0 && (
+            <>
+              <div className="students-attempt-heading" style={{ marginTop: 22 }}>
+                <div>
+                  <h3>Account Action History</h3>
+                  <p>Block / Unblock और moderation का audit log।</p>
+                </div>
+                <span>{accountHistory.length} Records</span>
+              </div>
+              <div className="students-table-wrapper">
+                <table className="students-table">
+                  <thead>
+                    <tr>
+                      <th>Action</th>
+                      <th>Reason</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accountHistory.map((row) => (
+                      <tr key={row.id}>
+                        <td><strong>{row.action}</strong></td>
+                        <td>{row.reason || '—'}</td>
+                        <td>{formatDate(row.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}
