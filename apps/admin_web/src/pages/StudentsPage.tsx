@@ -76,6 +76,7 @@ export default function StudentsPage() {
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
   const [confirmingBlockId, setConfirmingBlockId] = useState<string | null>(null)
   const [statusNotice, setStatusNotice] = useState('')
+  const [actionError, setActionError] = useState('')
   const [accountHistory, setAccountHistory] = useState<AccountHistoryRow[]>([])
   const [resettingPasswordId, setResettingPasswordId] = useState<string | null>(null)
   const [attemptsPage, setAttemptsPage] = useState(1)
@@ -426,7 +427,7 @@ export default function StudentsPage() {
 
     setConfirmingBlockId(null)
     setStatusUpdatingId(student.student_id)
-    setError('')
+    setActionError('')
     setStatusNotice('')
 
     try {
@@ -438,7 +439,19 @@ export default function StudentsPage() {
         },
       })
 
-      if (fnError) throw fnError
+      if (fnError) {
+        let detailedMessage = fnError.message || 'Account status अपडेट नहीं हो सका।'
+        const ctx = (fnError as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          try {
+            const errBody = await ctx.json() as { error?: string }
+            if (errBody?.error) detailedMessage = errBody.error
+          } catch {
+            // Keep fallback message
+          }
+        }
+        throw new Error(detailedMessage)
+      }
       if (data?.error) throw new Error(data.error)
 
       setStudents((prev) =>
@@ -460,11 +473,24 @@ export default function StudentsPage() {
       )
     } catch (updateError) {
       console.error('Update Student Status Error:', updateError)
-      setError(
+      const message =
         updateError instanceof Error
           ? updateError.message
-          : 'Account status अपडेट नहीं हो सका।',
-      )
+          : 'Account status अपडेट नहीं हो सका।'
+      setActionError(message)
+
+      const lowerMsg = message.toLowerCase()
+      if (lowerMsg.includes('already blocked') || lowerMsg.includes('not blocked')) {
+        await loadStudents()
+        setSelectedStudent((prev) =>
+          prev && prev.student_id === student.student_id
+            ? {
+                ...prev,
+                account_status: lowerMsg.includes('already blocked') ? 'blocked' : 'active',
+              }
+            : prev,
+        )
+      }
     } finally {
       setStatusUpdatingId(null)
     }
@@ -574,6 +600,14 @@ export default function StudentsPage() {
           <strong>Students Load Error</strong>
           <span>{error}</span>
           <button type="button" onClick={loadStudents}>Try Again</button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="students-error" role="alert">
+          <strong>Account Status Error</strong>
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError('')}>Dismiss</button>
         </div>
       )}
 
@@ -801,13 +835,27 @@ export default function StudentsPage() {
                         </span>
                       </td>
                       <td>
-                        <button
-                          className="students-view-button"
-                          type="button"
-                          onClick={() => loadAttempts(student)}
-                        >
-                          <Eye size={15} /> View Details
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button
+                            className="students-view-button"
+                            type="button"
+                            onClick={() => loadAttempts(student)}
+                          >
+                            <Eye size={15} /> View Details
+                          </button>
+                          {student.account_status === 'blocked' && (
+                            <button
+                              type="button"
+                              className="students-view-button"
+                              disabled={statusUpdatingId === student.student_id}
+                              onClick={() => void toggleAccountStatus(student)}
+                              style={{ background: 'var(--tk-success-bg)', color: 'var(--tk-success-text)' }}
+                            >
+                              <ShieldCheck size={15} />
+                              {statusUpdatingId === student.student_id ? 'Updating...' : 'Unblock'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
