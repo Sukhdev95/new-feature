@@ -124,6 +124,8 @@ export default function QuestionPreview({
             </>
           ) : question.question_origin === 'practice' ? (
             <p><strong>Practice Question / अभ्यास प्रश्न</strong></p>
+          ) : question.mapped_test_names && question.mapped_test_names.length > 0 ? (
+            <p><strong>Test:</strong> {question.mapped_test_names.join(', ')}</p>
           ) : (
             <p>Unclassified / Legacy Question — Migration और Admin Classification बाकी है।</p>
           )}

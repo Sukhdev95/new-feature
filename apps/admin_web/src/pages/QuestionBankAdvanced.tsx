@@ -346,6 +346,7 @@ export default function QuestionBankAdvanced({
       const answerRows: QuestionAnswer[] = []
       const explanationRows: QuestionExplanation[] = []
       const reviewRows: QualityReview[] = []
+      const mappedTestRows: { question_id: string; test_id: string }[] = []
 
       const batches = splitIntoBatches(questionIds, QUERY_BATCH_SIZE)
 
@@ -356,6 +357,7 @@ export default function QuestionBankAdvanced({
           answerResult,
           explanationResult,
           reviewResult,
+          mappedTestsResult,
         ] = await Promise.all([
           supabase
             .from('question_sources')
@@ -393,6 +395,11 @@ export default function QuestionBankAdvanced({
               fact_verified
             `)
             .in('question_id', batch),
+
+          supabase
+            .from('test_questions')
+            .select('question_id,test_id')
+            .in('question_id', batch),
         ])
 
         if (sourceResult.error) throw sourceResult.error
@@ -406,6 +413,36 @@ export default function QuestionBankAdvanced({
         answerRows.push(...((answerResult.data || []) as QuestionAnswer[]))
         explanationRows.push(...((explanationResult.data || []) as QuestionExplanation[]))
         reviewRows.push(...((reviewResult.data || []) as QualityReview[]))
+        if (!mappedTestsResult.error && mappedTestsResult.data) {
+          mappedTestRows.push(...(mappedTestsResult.data as { question_id: string; test_id: string }[]))
+        }
+      }
+
+      // Question जिस Test से जुड़ा है, उसके नाम का Map बनाएँ
+      const testNamesMap = new Map<string, string[]>()
+      const uniqueTestIds = [...new Set(mappedTestRows.map(item => item.test_id).filter(Boolean))]
+      if (uniqueTestIds.length > 0) {
+        const testTitleMap = new Map<string, string>()
+        for (const testBatch of splitIntoBatches(uniqueTestIds, QUERY_BATCH_SIZE)) {
+          const { data: testData, error: testError } = await supabase
+            .from('tests')
+            .select('id,title')
+            .in('id', testBatch)
+          if (!testError && testData) {
+            for (const testItem of testData as { id: string; title: string }[]) {
+              if (testItem.title) testTitleMap.set(testItem.id, testItem.title)
+            }
+          }
+        }
+        for (const row of mappedTestRows) {
+          const title = testTitleMap.get(row.test_id)
+          if (!title) continue
+          const existing = testNamesMap.get(row.question_id) ?? []
+          if (!existing.includes(title)) {
+            existing.push(title)
+            testNamesMap.set(row.question_id, existing)
+          }
+        }
       }
 
       // Question ID के अनुसार Data Map करें
@@ -568,6 +605,7 @@ export default function QuestionBankAdvanced({
           question_origin: origin?.question_origin ?? null,
           original_exam_name: origin?.original_exam_name ?? null,
           original_exam_year: origin?.original_exam_year ?? null,
+          mapped_test_names: testNamesMap.get(question.id) ?? [],
           source_name: source?.source_name || null,
           source_title: source?.source_title || null,
           source_url: source?.source_url || null,

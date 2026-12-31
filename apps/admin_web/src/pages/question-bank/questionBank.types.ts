@@ -20,6 +20,7 @@ export type Question = {
   question_origin?: 'pyq' | 'practice' | null
   original_exam_name?: string | null
   original_exam_year?: number | null
+  mapped_test_names?: string[]
   marks: number
   negative_marks: number
   sort_order: number

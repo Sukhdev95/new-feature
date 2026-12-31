@@ -176,6 +176,17 @@ export default function QuestionBankTable({
                       </>
                     ) : question.question_origin === 'practice' ? (
                       <span className="q-review-tag q-review-pending">Practice</span>
+                    ) : question.mapped_test_names && question.mapped_test_names.length > 0 ? (
+                      <>
+                        <span className="q-review-tag q-review-pending">
+                          {question.mapped_test_names[0]}
+                        </span>
+                        {question.mapped_test_names.length > 1 && (
+                          <small className="q-table-subtext">
+                            +{question.mapped_test_names.length - 1} more test
+                          </small>
+                        )}
+                      </>
                     ) : (
                       <span className="q-inactive-tag">Unclassified</span>
                     )}
