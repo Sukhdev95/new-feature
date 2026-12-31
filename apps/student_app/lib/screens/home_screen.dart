@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
@@ -280,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final todayActivity = dailyActivity[todayDate];
 
-    return {
+    final result = <String, dynamic>{
       'student_name': profile?['full_name'] ?? '',
       'mobile_number': profile?['mobile_number'] ?? '',
       'total_tests': attempts.length,
@@ -306,6 +308,77 @@ class _HomeScreenState extends State<HomeScreen> {
       'today_tests': todayActivity?['tests'] ?? 0,
       'today_questions': todayActivity?['questions'] ?? 0,
     };
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final serializable = <String, dynamic>{
+        ...result,
+        'daily_activity': {
+          for (final entry in dailyActivity.entries)
+            entry.key.toIso8601String(): entry.value,
+        },
+        'last_seven_days': lastSevenDays.map((d) => d.toIso8601String()).toList(),
+        '_cached_at': DateTime.now().toIso8601String(),
+      };
+      await prefs.setString('tk_dashboard_cache_v1', jsonEncode(serializable));
+    } catch (_) {
+      // Cache write failure should never block dashboard rendering.
+    }
+
+    return result;
+  }
+
+  Future<Map<String, dynamic>?> _loadCachedDashboard() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('tk_dashboard_cache_v1');
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final rawDaily = decoded['daily_activity'] as Map<String, dynamic>? ?? {};
+      final dailyActivity = <DateTime, Map<String, int>>{
+        for (final entry in rawDaily.entries)
+          DateTime.parse(entry.key): {
+            'tests': _toInt((entry.value as Map)['tests']),
+            'questions': _toInt((entry.value as Map)['questions']),
+            'correct': _toInt((entry.value as Map)['correct']),
+          },
+      };
+      final rawDays = decoded['last_seven_days'] as List? ?? [];
+      final lastSevenDays = rawDays.map((s) => DateTime.parse(s.toString())).toList();
+      return {
+        ...decoded,
+        'daily_activity': dailyActivity,
+        'last_seven_days': lastSevenDays,
+        '_is_offline_cache': true,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _weakAreasCard(Map<String, dynamic> data, LanguageService language) {
+    final wrongCount = _toInt(data['wrong_answers']);
+    if (wrongCount <= 0) return const SizedBox.shrink();
+    final accuracy = _toDouble(data['accuracy']).toStringAsFixed(0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: _homeActionCard(
+        icon: Icons.bolt_rounded,
+        title: language.text(
+          hi: 'कमज़ोर प्रश्नों का अभ्यास',
+          en: 'Practice Weak Areas',
+        ),
+        subtitle: language.text(
+          hi: '$wrongCount गलत उत्तर • Accuracy $accuracy%',
+          en: '$wrongCount wrong answers • Accuracy $accuracy%',
+        ),
+        actionLabel: language.text(hi: 'रिवीजन शुरू करें', en: 'Revise Now'),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RevisionScreen()),
+        ),
+      ),
+    );
   }
 
   int _toInt(dynamic value) => (value as num?)?.toInt() ?? 0;
@@ -572,7 +645,57 @@ class _HomeScreenState extends State<HomeScreen> {
         }
 
         if (snapshot.hasError) {
-          return _dashboardError(language);
+          return FutureBuilder<Map<String, dynamic>?>(
+            future: _loadCachedDashboard(),
+            builder: (ctx, cacheSnap) {
+              if (cacheSnap.connectionState == ConnectionState.waiting) {
+                return const TkSkeletonList(itemCount: 3, showHeroCard: true);
+              }
+              final cached = cacheSnap.data;
+              if (cached == null) return _dashboardError(language);
+              return RefreshIndicator(
+                onRefresh: _refreshDashboard,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: this.context.tk.surfaceSoft,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: this.context.tk.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.cloud_off_rounded, size: 17, color: this.context.tk.accent),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                language.text(
+                                  hi: 'इंटरनेट धीमा/बंद है — पुराना सेव डेटा दिखाया जा रहा है।',
+                                  en: 'Offline — showing last saved dashboard data.',
+                                ),
+                                style: TextStyle(fontSize: 12, color: this.context.tk.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _welcomeCard(cached, language),
+                      const SizedBox(height: 16),
+                      _performanceGrid(cached, language),
+                      _weakAreasCard(cached, language),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
         }
 
         final data = snapshot.data ?? {};
@@ -610,6 +733,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _continueLearningCard(language),
                 const SizedBox(height: 10),
                 _dailyStudyGoalCard(data, language),
+                _weakAreasCard(data, language),
 
                 const SizedBox(height: 22),
                 _sectionTitle(

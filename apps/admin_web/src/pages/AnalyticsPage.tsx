@@ -26,6 +26,8 @@ type Attempt = {
   status: string
   tests: {
     title: string
+    title_hi: string | null
+    title_en: string | null
   } | null
 }
 
@@ -90,7 +92,9 @@ export default function AnalyticsPage() {
             submitted_at,
             status,
             tests (
-              title
+              title,
+              title_hi,
+              title_en
             )
           `, { count: 'exact' })
           .eq('status', 'submitted')
@@ -193,7 +197,7 @@ export default function AnalyticsPage() {
       attempt.user_id ? (studentProfiles[attempt.user_id]?.full_name ?? 'Name not available') : 'Deleted Student',
       attempt.user_id ? (studentProfiles[attempt.user_id]?.mobile_number ?? '') : '',
       attempt.user_id ?? 'deleted',
-      attempt.tests?.title ?? 'Unknown Test',
+      attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Unknown Test',
       Number(attempt.obtained_marks ?? 0),
       Number(attempt.total_marks ?? 0),
       Number(attempt.correct_answers ?? 0),
@@ -346,7 +350,7 @@ export default function AnalyticsPage() {
     new Map(
       attempts.map((attempt) => [
         attempt.test_id,
-        attempt.tests?.title ?? 'Unknown Test',
+        attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Unknown Test',
       ]),
     ).entries(),
   )
@@ -417,7 +421,7 @@ export default function AnalyticsPage() {
 
   filteredAttempts.forEach((attempt) => {
     const key = attempt.test_id || 'unknown'
-    const title = attempt.tests?.title ?? 'Unknown Test'
+    const title = attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Unknown Test'
     const total = Number(attempt.total_marks ?? 0)
     const obtained = Number(attempt.obtained_marks ?? 0)
     const pct = total > 0 ? (obtained / total) * 100 : 0
@@ -785,7 +789,7 @@ export default function AnalyticsPage() {
                       {attempt.user_id ? (studentProfiles[attempt.user_id]?.full_name || 'Name not available') : 'Deleted Student'}
                     </td>
                     <td style={styles.td}>
-                      {attempt.tests?.title ?? 'Unknown Test'}
+                      {attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Unknown Test'}
                     </td>
                     <td style={styles.td}>
                       {Number(attempt.obtained_marks ?? 0)} /{' '}
