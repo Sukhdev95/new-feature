@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'dart:async';
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -878,6 +879,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             user?.userMetadata?['mobile_number'] ??
             language.text(hi: 'उपलब्ध नहीं', en: 'Not available');
 
+        // Short Student ID (e.g. TK-1001)
+        final studentCode = (profile?['student_code'] ?? '').toString().trim();
+
         // Login User का Email प्राप्त करें
         final email = user?.email ??
             language.text(hi: 'उपलब्ध नहीं', en: 'Not available');
@@ -956,27 +960,89 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Text(
-                              language.text(
-                                hi: 'विद्यार्थी अकाउंट',
-                                en: 'Student Account',
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  language.text(
+                                    hi: 'विद्यार्थी अकाउंट',
+                                    en: 'Student Account',
+                                  ),
+                                  style: TextStyle(
+                                    color: tk.onHeader,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
                               ),
-                              style: TextStyle(
-                                color: tk.onHeader,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
+                              if (studentCode.isNotEmpty)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: studentCode),
+                                    );
+                                    ScaffoldMessenger.of(context)
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            language.text(
+                                              hi: 'Student ID कॉपी हो गई: $studentCode',
+                                              en: 'Student ID copied: $studentCode',
+                                            ),
+                                          ),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'ID: $studentCode',
+                                          style: TextStyle(
+                                            color: tk.onHeader,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.3,
+                                            decoration: TextDecoration.none,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.copy_rounded,
+                                          size: 11,
+                                          color: tk.onHeader.withValues(alpha: 0.85),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),
