@@ -1,5 +1,5 @@
 {
-  "installCommand": "npm install",
+  "installCommand": "npm install --include=optional && npm install --no-save @typescript/typescript-linux-x64@7.0.2",
   "buildCommand": "npm run build",
   "outputDirectory": "apps/admin_web/dist",
   "rewrites": [
