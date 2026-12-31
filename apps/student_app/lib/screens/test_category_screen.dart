@@ -145,7 +145,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
         name.contains('village development')) {
       return 'vdo';
     }
-    if (name.contains('suchna sahayak') ||
+    if (name.contains('सुचना सहायक') ||
         name.contains('informatics assistant') ||
         RegExp(r'\bia\b').hasMatch(name)) {
       return 'suchna_sahayak';
