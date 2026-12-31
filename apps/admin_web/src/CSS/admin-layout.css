@@ -400,6 +400,11 @@
     top: 0;
     left: 0;
     bottom: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    gap: 4px !important;
     width: 270px !important;
     min-width: 270px !important;
     max-width: 82vw;
@@ -407,6 +412,7 @@
     min-height: 100dvh !important;
     padding: 18px 14px !important;
     margin: 0 !important;
+    overflow-y: auto !important;
     transform: translateX(-105%);
     transition: transform 0.22s ease;
     z-index: 999;
@@ -434,30 +440,69 @@
   }
 
   .admin-layout > .sidebar .sidebar-brand {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
     justify-content: flex-start !important;
+    gap: 10px !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
     padding: 4px 40px 18px 6px !important;
   }
 
-  .admin-layout > .sidebar .sidebar-brand-copy,
-  .admin-layout > .sidebar .sidebar-label,
-  .admin-layout > .sidebar .menu-item span,
-  .admin-layout > .sidebar .logout-button span {
+  .admin-layout > .sidebar .sidebar-brand-icon {
     display: inline-flex !important;
+    flex: 0 0 auto !important;
   }
 
   .admin-layout > .sidebar .sidebar-brand-copy {
-    flex-direction: column;
     display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  .admin-layout > .sidebar .sidebar-brand-copy strong {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    white-space: nowrap !important;
   }
 
   .admin-layout > .sidebar .sidebar-label {
     display: block !important;
+    width: 100% !important;
+    flex: 0 0 auto !important;
+    margin: 12px 0 4px !important;
   }
 
   .admin-layout > .sidebar .menu-item,
   .admin-layout > .sidebar .logout-button {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
     justify-content: flex-start !important;
+    gap: 12px !important;
+    width: 100% !important;
+    flex: 0 0 auto !important;
     padding: 12px 14px !important;
+    text-align: left !important;
+  }
+
+  .admin-layout > .sidebar .menu-item svg,
+  .admin-layout > .sidebar .logout-button svg {
+    display: inline-block !important;
+    flex: 0 0 auto !important;
+  }
+
+  .admin-layout > .sidebar .menu-item span,
+  .admin-layout > .sidebar .logout-button span {
+    display: inline-flex !important;
+    white-space: nowrap !important;
+  }
+
+  .admin-layout > .sidebar .logout-button {
+    margin-top: auto !important;
   }
 
   .admin-layout .dashboard-main {
