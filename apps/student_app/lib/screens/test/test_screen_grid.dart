@@ -242,9 +242,14 @@ extension _TestScreenGridExtension on _TestScreenState {
               style: TextStyle(fontSize: 12, color: context.tk.textSecondary),
             )
           else
-            Wrap(
-              spacing: 9,
-              runSpacing: 9,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.of(context).size.height * 0.28).clamp(140.0, 240.0),
+              ),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: 9,
+                  runSpacing: 9,
               children: visibleIndexes.map((index) {
                 final questionId = questions[index]['id'] as String;
                 final isAnswered = selectedAnswers.containsKey(questionId);
@@ -282,6 +287,8 @@ extension _TestScreenGridExtension on _TestScreenState {
                   ),
                 );
               }).toList(),
+                ),
+              ),
             ),
         ],
       ),

@@ -1502,8 +1502,21 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 // सभी Questions का Navigation Panel दिखाएँ
                 buildQuestionPalette(questions),
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(18),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragEnd: (details) {
+                      if (isSubmitting) return;
+                      final velocity = details.primaryVelocity ?? 0;
+                      if (velocity < -250) {
+                        HapticFeedback.selectionClick();
+                        nextQuestion(questions.length);
+                      } else if (velocity > 250) {
+                        HapticFeedback.selectionClick();
+                        previousQuestion();
+                      }
+                    },
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(18),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
                       switchInCurve: Curves.easeOutCubic,
@@ -1745,6 +1758,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                         }),
                         ],
                       ),
+                    ),
                     ),
                   ),
                 ),
