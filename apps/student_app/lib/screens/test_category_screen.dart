@@ -140,6 +140,43 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
       return 'rajasthan_police';
     }
     if (name.contains('patwari')) return 'patwari';
+    if (name.contains('vdo') ||
+        name.contains('gram vikas') ||
+        name.contains('village development')) {
+      return 'vdo';
+    }
+    if (name.contains('suchna sahayak') ||
+        name.contains('informatics assistant') ||
+        RegExp(r'\bia\b').hasMatch(name)) {
+      return 'suchna_sahayak';
+    }
+    if (name.contains('ldc') ||
+        name.contains('clerk') ||
+        name.contains('jr assistant') ||
+        name.contains('junior assistant')) {
+      return 'ldc';
+    }
+    if (name.contains('sub inspector') ||
+        name.contains('rajasthan si') ||
+        RegExp(r'\b(si|psi)\b').hasMatch(name)) {
+      return 'rajasthan_si';
+    }
+    if (name.contains('1st grade') ||
+        name.contains('2nd grade') ||
+        name.contains('grade 1') ||
+        name.contains('grade 2') ||
+        name.contains('senior teacher') ||
+        name.contains('school lecturer')) {
+      return 'rpsc_grade';
+    }
+    if (name.contains('computer') ||
+        name.contains('anudeshak') ||
+        name.contains('programmer') ||
+        name.contains('rscit') ||
+        name.contains('rs-cit') ||
+        RegExp(r'\b(bci|sci|ccc)\b').hasMatch(name)) {
+      return 'computer_exams';
+    }
     return 'other';
   }
 
@@ -159,6 +196,18 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
         return 'Rajasthan Police';
       case 'patwari':
         return 'Patwari';
+      case 'vdo':
+        return 'VDO';
+      case 'suchna_sahayak':
+        return language.text(hi: 'सूचना सहायक (IA)', en: 'Suchna Sahayak (IA)');
+      case 'ldc':
+        return 'LDC';
+      case 'rajasthan_si':
+        return 'Rajasthan SI';
+      case 'rpsc_grade':
+        return '1st / 2nd Grade';
+      case 'computer_exams':
+        return language.text(hi: 'Computer Exams', en: 'Computer Exams');
       default:
         return language.text(hi: 'Other (अन्य परीक्षाएँ)', en: 'Other');
     }
@@ -475,6 +524,12 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                   'reet',
                   'rajasthan_police',
                   'patwari',
+                  'vdo',
+                  'suchna_sahayak',
+                  'ldc',
+                  'rajasthan_si',
+                  'rpsc_grade',
+                  'computer_exams',
                   'other',
                 ];
           // सभी मुख्य folders हमेशा दिखाएँ, भले उनमें अभी कोई published paper न हो।
@@ -773,6 +828,12 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                         'reet' => const Color(0xFF286B4C),
                         'rajasthan_police' => const Color(0xFF315B9A),
                         'patwari' => const Color(0xFF70469A),
+                        'vdo' => const Color(0xFF0E7490),
+                        'suchna_sahayak' => const Color(0xFF1D4ED8),
+                        'ldc' => const Color(0xFFB45309),
+                        'rajasthan_si' => const Color(0xFF991B1B),
+                        'rpsc_grade' => const Color(0xFF15803D),
+                        'computer_exams' => const Color(0xFF4338CA),
                         _ => const Color(0xFF546E7A),
                       };
                       final folderIcon = switch (entry.key) {
@@ -783,6 +844,12 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                         'reet' => Icons.menu_book_rounded,
                         'rajasthan_police' => Icons.shield_rounded,
                         'patwari' => Icons.description_rounded,
+                        'vdo' => Icons.groups_rounded,
+                        'suchna_sahayak' => Icons.laptop_mac_rounded,
+                        'ldc' => Icons.keyboard_alt_rounded,
+                        'rajasthan_si' => Icons.local_police_rounded,
+                        'rpsc_grade' => Icons.workspace_premium_rounded,
+                        'computer_exams' => Icons.computer_rounded,
                         _ => Icons.layers_rounded,
                       };
                       return SizedBox(
