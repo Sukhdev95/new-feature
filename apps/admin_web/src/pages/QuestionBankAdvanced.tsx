@@ -314,22 +314,87 @@ export default function QuestionBankAdvanced({
 
       const questionIds = rows.map(item => item.id)
 
-      // Classification अलग से पढ़ें, ताकि Migration से पहले पुराना Question Bank भी खुलता रहे।
-      // Column उपलब्ध न होने पर इसे Legacy / Unclassified माना जाएगा।
+      // Classification और सभी batches को एक साथ parallel में लोड करें
+      const batches = splitIntoBatches(questionIds, QUERY_BATCH_SIZE)
+
+      const [originResult, batchResults] = await Promise.all([
+        supabase
+          .from('questions')
+          .select('id,question_origin,original_exam_name,original_exam_year')
+          .in('id', questionIds),
+        Promise.all(
+          batches.map(async (batch) => {
+            const [
+              sourceResult,
+              optionResult,
+              answerResult,
+              explanationResult,
+              reviewResult,
+              mappedTestsResult,
+            ] = await Promise.all([
+              supabase
+                .from('question_sources')
+                .select('question_id,source_name,source_title,source_url,source_page')
+                .in('question_id', batch),
+
+              supabase
+                .from('question_options')
+                .select('id,question_id,option_text,option_text_hi,option_text_en,sort_order')
+                .in('question_id', batch)
+                .order('sort_order'),
+
+              supabase
+                .from('question_answers')
+                .select('question_id,correct_option_id')
+                .in('question_id', batch),
+
+              supabase
+                .from('question_explanations')
+                .select('question_id,explanation_text,explanation_text_hi,explanation_text_en')
+                .in('question_id', batch),
+
+              supabase
+                .from('question_quality_reviews')
+                .select(`
+                  question_id,
+                  review_status,
+                  quality_score,
+                  quality_issues,
+                  review_note,
+                  reviewed_by,
+                  reviewed_at,
+                  source_verified,
+                  answer_verified,
+                  fact_verified
+                `)
+                .in('question_id', batch),
+
+              supabase
+                .from('test_questions')
+                .select('question_id,test_id')
+                .in('question_id', batch),
+            ])
+
+            if (sourceResult.error) throw sourceResult.error
+            if (optionResult.error) throw optionResult.error
+            if (answerResult.error) throw answerResult.error
+            if (explanationResult.error) throw explanationResult.error
+            if (reviewResult.error) throw reviewResult.error
+
+            return { sourceResult, optionResult, answerResult, explanationResult, reviewResult, mappedTestsResult }
+          }),
+        ),
+      ])
+
       let originMap = new Map<string, {
         question_origin: 'pyq' | 'practice' | null
         original_exam_name: string | null
         original_exam_year: number | null
       }>()
 
-      const { data: originRows, error: originError } = await supabase
-        .from('questions')
-        .select('id,question_origin,original_exam_name,original_exam_year')
-        .in('id', questionIds)
-
-      if (!originError) {
+      if (!originResult.error) {
         originMap = new Map(
-          (originRows || []).map(item => [item.id, {
+          (originResult.data || []).map(item => [item.id, {
             question_origin: item.question_origin,
             original_exam_name: item.original_exam_name,
             original_exam_year: item.original_exam_year,
@@ -340,7 +405,6 @@ export default function QuestionBankAdvanced({
         console.info('Question Origin columns are not available yet; showing legacy classification.')
       }
 
-      // अलग-अलग Tables का Data सुरक्षित Batch में प्राप्त करें
       const sourceRows: QuestionSource[] = []
       const optionRows: QuestionOption[] = []
       const answerRows: QuestionAnswer[] = []
@@ -348,73 +412,14 @@ export default function QuestionBankAdvanced({
       const reviewRows: QualityReview[] = []
       const mappedTestRows: { question_id: string; test_id: string }[] = []
 
-      const batches = splitIntoBatches(questionIds, QUERY_BATCH_SIZE)
-
-      for (const batch of batches) {
-        const [
-          sourceResult,
-          optionResult,
-          answerResult,
-          explanationResult,
-          reviewResult,
-          mappedTestsResult,
-        ] = await Promise.all([
-          supabase
-            .from('question_sources')
-            .select('question_id,source_name,source_title,source_url,source_page')
-            .in('question_id', batch),
-
-          supabase
-            .from('question_options')
-            .select('id,question_id,option_text,option_text_hi,option_text_en,sort_order')
-            .in('question_id', batch)
-            .order('sort_order'),
-
-          supabase
-            .from('question_answers')
-            .select('question_id,correct_option_id')
-            .in('question_id', batch),
-
-          supabase
-            .from('question_explanations')
-            .select('question_id,explanation_text,explanation_text_hi,explanation_text_en')
-            .in('question_id', batch),
-
-          supabase
-            .from('question_quality_reviews')
-            .select(`
-              question_id,
-              review_status,
-              quality_score,
-              quality_issues,
-              review_note,
-              reviewed_by,
-              reviewed_at,
-              source_verified,
-              answer_verified,
-              fact_verified
-            `)
-            .in('question_id', batch),
-
-          supabase
-            .from('test_questions')
-            .select('question_id,test_id')
-            .in('question_id', batch),
-        ])
-
-        if (sourceResult.error) throw sourceResult.error
-        if (optionResult.error) throw optionResult.error
-        if (answerResult.error) throw answerResult.error
-        if (explanationResult.error) throw explanationResult.error
-        if (reviewResult.error) throw reviewResult.error
-
-        sourceRows.push(...((sourceResult.data || []) as QuestionSource[]))
-        optionRows.push(...((optionResult.data || []) as QuestionOption[]))
-        answerRows.push(...((answerResult.data || []) as QuestionAnswer[]))
-        explanationRows.push(...((explanationResult.data || []) as QuestionExplanation[]))
-        reviewRows.push(...((reviewResult.data || []) as QualityReview[]))
-        if (!mappedTestsResult.error && mappedTestsResult.data) {
-          mappedTestRows.push(...(mappedTestsResult.data as { question_id: string; test_id: string }[]))
+      for (const result of batchResults) {
+        sourceRows.push(...((result.sourceResult.data || []) as QuestionSource[]))
+        optionRows.push(...((result.optionResult.data || []) as QuestionOption[]))
+        answerRows.push(...((result.answerResult.data || []) as QuestionAnswer[]))
+        explanationRows.push(...((result.explanationResult.data || []) as QuestionExplanation[]))
+        reviewRows.push(...((result.reviewResult.data || []) as QualityReview[]))
+        if (!result.mappedTestsResult.error && result.mappedTestsResult.data) {
+          mappedTestRows.push(...(result.mappedTestsResult.data as { question_id: string; test_id: string }[]))
         }
       }
 
@@ -423,11 +428,15 @@ export default function QuestionBankAdvanced({
       const uniqueTestIds = [...new Set(mappedTestRows.map(item => item.test_id).filter(Boolean))]
       if (uniqueTestIds.length > 0) {
         const testTitleMap = new Map<string, string>()
-        for (const testBatch of splitIntoBatches(uniqueTestIds, QUERY_BATCH_SIZE)) {
-          const { data: testData, error: testError } = await supabase
-            .from('tests')
-            .select('id,title')
-            .in('id', testBatch)
+        const testBatchResults = await Promise.all(
+          splitIntoBatches(uniqueTestIds, QUERY_BATCH_SIZE).map(testBatch =>
+            supabase
+              .from('tests')
+              .select('id,title')
+              .in('id', testBatch),
+          ),
+        )
+        for (const { data: testData, error: testError } of testBatchResults) {
           if (!testError && testData) {
             for (const testItem of testData as { id: string; title: string }[]) {
               if (testItem.title) testTitleMap.set(testItem.id, testItem.title)
