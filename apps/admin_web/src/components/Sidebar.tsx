@@ -8,6 +8,7 @@ import {
   LogOut,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react'
 import { TestKoshMark } from './TestKoshMark'
 import type { AdminPage } from './adminTypes'
@@ -16,18 +17,39 @@ type SidebarProps = {
   selectedPage: AdminPage
   onSelectPage: (page: AdminPage) => void
   onLogout: () => void
+  isOpen?: boolean
+  onClose?: () => void
 }
 
-export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) {
+export function Sidebar({
+  selectedPage,
+  onSelectPage,
+  onLogout,
+  isOpen = false,
+  onClose,
+}: SidebarProps) {
+  const handleSelect = (page: AdminPage) => {
+    onSelectPage(page)
+    onClose?.()
+  }
+
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${isOpen ? 'sidebar-mobile-open' : ''}`}>
+      <button
+        type="button"
+        className="sidebar-mobile-close"
+        onClick={onClose}
+        aria-label="Close navigation menu"
+      >
+        <X size={20} />
+      </button>
       {/* TestKosh Logo पर क्लिक करने से Dashboard Home खुलेगा */}
       <div
         className="sidebar-brand"
         role="button"
         tabIndex={0}
         title="Go to Dashboard Home"
-        onClick={() => onSelectPage('dashboard')}
+        onClick={() => handleSelect('dashboard')}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
@@ -48,7 +70,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'dashboard' ? 'active' : ''}`}
         title="Dashboard"
         aria-label="Dashboard"
-        onClick={() => onSelectPage('dashboard')}
+        onClick={() => handleSelect('dashboard')}
       >
         <Home size={19} />
         <span>Dashboard</span>
@@ -58,7 +80,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'subjects' ? 'active' : ''}`}
         title="Subjects & Topics"
         aria-label="Subjects & Topics"
-        onClick={() => onSelectPage('subjects')}
+        onClick={() => handleSelect('subjects')}
       >
         <BookOpen size={19} />
         <span>Subjects & Topics</span>
@@ -68,7 +90,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'tests' ? 'active' : ''}`}
         title="Test Builder"
         aria-label="Test Builder"
-        onClick={() => onSelectPage('tests')}
+        onClick={() => handleSelect('tests')}
       >
         <ClipboardList size={19} />
         <span>Test Builder</span>
@@ -80,7 +102,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'students' ? 'active' : ''}`}
         title="Students"
         aria-label="Students"
-        onClick={() => onSelectPage('students')}
+        onClick={() => handleSelect('students')}
       >
         <Users size={19} />
         <span>Students</span>
@@ -90,7 +112,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'analytics' ? 'active' : ''}`}
         title="Analytics & Reports"
         aria-label="Analytics & Reports"
-        onClick={() => onSelectPage('analytics')}
+        onClick={() => handleSelect('analytics')}
       >
         <TrendingUp size={19} />
         <span>Analytics & Reports</span>
@@ -100,7 +122,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'notifications' ? 'active' : ''}`}
         title="Notifications"
         aria-label="Notifications"
-        onClick={() => onSelectPage('notifications')}
+        onClick={() => handleSelect('notifications')}
       >
         <Bell size={19} />
         <span>Notifications</span>
@@ -110,7 +132,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'review-history' ? 'active' : ''}`}
         title="Review History"
         aria-label="Review History"
-        onClick={() => onSelectPage('review-history')}
+        onClick={() => handleSelect('review-history')}
       >
         <History size={19} />
         <span>Review History</span>
@@ -120,7 +142,7 @@ export function Sidebar({ selectedPage, onSelectPage, onLogout }: SidebarProps) 
         className={`menu-item ${selectedPage === 'reports' ? 'active' : ''}`}
         title="Reported Questions"
         aria-label="Reported Questions"
-        onClick={() => onSelectPage('reports')}
+        onClick={() => handleSelect('reports')}
       >
         <Flag size={19} />
         <span>Reported Questions</span>

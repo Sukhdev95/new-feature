@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Moon, ShieldCheck, Sun } from 'lucide-react'
+import { Menu, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { DashboardHome } from './components/DashboardHome'
 import { LoginScreen } from './components/LoginScreen'
@@ -59,6 +59,7 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [admin, setAdmin] = useState(false)
@@ -372,17 +373,36 @@ export default function App() {
 
   return (
     <div className="admin-layout" data-admin-theme={adminTheme}>
+      {mobileMenuOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <Sidebar
         selectedPage={selectedPage}
         onSelectPage={setSelectedPage}
         onLogout={handleLogout}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
       <main className="dashboard-main">
         <header className="topbar">
-          <div>
-            <h2>{PAGE_TITLES[selectedPage]}</h2>
-            <p title="TestKosh Admin Panel">Admin Panel</p>
+          <div className="topbar-title-group">
+            <button
+              type="button"
+              className="mobile-menu-button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={22} />
+            </button>
+            <div>
+              <h2>{PAGE_TITLES[selectedPage]}</h2>
+              <p title="TestKosh Admin Panel">Admin Panel</p>
+            </div>
           </div>
           <div className="topbar-actions">
             <button
