@@ -26,33 +26,13 @@ class TestKoshLogo extends StatelessWidget {
       );
     }
 
-    // Approved PNG (887x887) mein emblem y=125..480 par hai aur wordmark y=490 se start hota hai.
-    // Pehle y=483 (0.5445) ke niche wordmark ko clip karein, phir upar ka blank margin (y=0..120)
-    // hatakar emblem ko vertically center dikhayein — koi text edge niche nahi dikhega.
-    final renderWidth = size * 1.28;
-    return SizedBox(
-      width: renderWidth,
+    // Home AppBar ke liye dedicated cropped emblem PNG (sirf emblem, bina text).
+    return Image.asset(
+      'assets/images/testkosh_student_emblem.png',
+      width: size,
       height: size,
-      child: Center(
-        child: ClipRect(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: 0.752,
-            child: ClipRect(
-              child: Align(
-                alignment: Alignment.topCenter,
-                heightFactor: 0.5445,
-                child: Image.asset(
-                  'assets/images/testkosh_student_logo.png',
-                  width: renderWidth,
-                  fit: BoxFit.fitWidth,
-                  semanticLabel: 'TestKosh',
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      fit: BoxFit.contain,
+      semanticLabel: 'TestKosh',
     );
   }
 }

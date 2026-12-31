@@ -80,6 +80,7 @@ flutter:
 
   assets:
     - assets/images/testkosh_student_logo.png
+    - assets/images/testkosh_student_emblem.png
 
   fonts:
     - family: Poppins

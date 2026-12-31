@@ -136,7 +136,11 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
     if (name.contains('cet')) return 'cet';
     if (name.contains('ras')) return 'ras';
     if (name.contains('reet')) return 'reet';
-    if (name.contains('rajasthan police') || name.contains('police')) {
+    if (name.contains('rajasthan police') ||
+        name.contains('police') ||
+        name.contains('sub inspector') ||
+        name.contains('rajasthan si') ||
+        RegExp(r'\b(si|psi)\b').hasMatch(name)) {
       return 'rajasthan_police';
     }
     if (name.contains('patwari')) return 'patwari';
@@ -156,10 +160,11 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
         name.contains('junior assistant')) {
       return 'ldc';
     }
-    if (name.contains('sub inspector') ||
-        name.contains('rajasthan si') ||
-        RegExp(r'\b(si|psi)\b').hasMatch(name)) {
-      return 'rajasthan_si';
+    if (name.contains('bstc') ||
+        name.contains('ptet') ||
+        name.contains('pre d.el.ed') ||
+        name.contains('pre deled')) {
+      return 'bstc_ptet';
     }
     if (name.contains('1st grade') ||
         name.contains('2nd grade') ||
@@ -193,7 +198,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
       case 'reet':
         return 'REET';
       case 'rajasthan_police':
-        return 'Rajasthan Police';
+        return 'Rajasthan Police / SI';
       case 'patwari':
         return 'Patwari';
       case 'vdo':
@@ -202,8 +207,8 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
         return language.text(hi: 'सूचना सहायक (IA)', en: 'Suchna Sahayak (IA)');
       case 'ldc':
         return 'LDC';
-      case 'rajasthan_si':
-        return 'Rajasthan SI';
+      case 'bstc_ptet':
+        return 'BSTC / PTET';
       case 'rpsc_grade':
         return '1st / 2nd Grade';
       case 'computer_exams':
@@ -527,9 +532,9 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                   'vdo',
                   'suchna_sahayak',
                   'ldc',
-                  'rajasthan_si',
                   'rpsc_grade',
                   'computer_exams',
+                  'bstc_ptet',
                   'other',
                 ];
           // सभी मुख्य folders हमेशा दिखाएँ, भले उनमें अभी कोई published paper न हो।
@@ -831,7 +836,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                         'vdo' => const Color(0xFF0E7490),
                         'suchna_sahayak' => const Color(0xFF1D4ED8),
                         'ldc' => const Color(0xFFB45309),
-                        'rajasthan_si' => const Color(0xFF991B1B),
+                        'bstc_ptet' => const Color(0xFF0F766E),
                         'rpsc_grade' => const Color(0xFF15803D),
                         'computer_exams' => const Color(0xFF4338CA),
                         _ => const Color(0xFF546E7A),
@@ -847,7 +852,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                         'vdo' => Icons.groups_rounded,
                         'suchna_sahayak' => Icons.laptop_mac_rounded,
                         'ldc' => Icons.keyboard_alt_rounded,
-                        'rajasthan_si' => Icons.local_police_rounded,
+                        'bstc_ptet' => Icons.cast_for_education_rounded,
                         'rpsc_grade' => Icons.workspace_premium_rounded,
                         'computer_exams' => Icons.computer_rounded,
                         _ => Icons.layers_rounded,
