@@ -293,7 +293,7 @@ class _SubjectCatalogScreenState extends State<SubjectCatalogScreen> {
   // Pull-to-refresh पर Subject List दोबारा लोड करें।
   Future<void> _refreshSubjects() async {
     final future = loadSubjectCatalog();
-    setState(() => subjectsFuture = future);
+    setState(() { subjectsFuture = future; });
     await future;
   }
 

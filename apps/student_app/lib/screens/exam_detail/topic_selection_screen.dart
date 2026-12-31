@@ -144,7 +144,7 @@ class _TopicSelectionScreenState extends State<TopicSelectionScreen> {
           return RefreshIndicator(
             onRefresh: () async {
               final next = loadTopics();
-              setState(() => topicsFuture = next);
+              setState(() { topicsFuture = next; });
               await next;
             },
             child: ListView(

@@ -259,7 +259,7 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
 
   Future<void> _refreshTests() async {
     final future = loadTopicTests();
-    setState(() => testsFuture = future);
+    setState(() { testsFuture = future; });
     await future;
   }
 
@@ -497,7 +497,7 @@ class _TopicTestsScreenState extends State<TopicTestsScreen> {
           if (snapshot.hasError) {
             return _ErrorView(
               message: 'Tests load नहीं हो पाए। Internet जाँचें और Retry करें।',
-              onRetry: () => setState(() => testsFuture = loadTopicTests()),
+              onRetry: () { setState(() { testsFuture = loadTopicTests(); }); },
             );
           }
 

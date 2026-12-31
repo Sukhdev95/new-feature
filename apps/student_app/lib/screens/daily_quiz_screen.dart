@@ -90,7 +90,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
   }
 
   Future<void> _refresh() async {
-    setState(() => dailyQuizFuture = _loadDailyQuizzes());
+    setState(() { dailyQuizFuture = _loadDailyQuizzes(); });
     await dailyQuizFuture;
   }
 
@@ -138,7 +138,7 @@ class _DailyQuizScreenState extends State<DailyQuizScreen> {
 
     // Quiz submit करके लौटने पर पुराना "Start Quiz" status न दिखे।
     if (!mounted) return;
-    setState(() => dailyQuizFuture = _loadDailyQuizzes());
+    setState(() { dailyQuizFuture = _loadDailyQuizzes(); });
   }
 
   void _openResult(

@@ -123,7 +123,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
 
   Future<void> _refresh() async {
     final future = _loadTests();
-    setState(() => _testsFuture = future);
+    setState(() { _testsFuture = future; });
     await future;
   }
 
@@ -186,7 +186,7 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
       ),
     );
     if (!mounted) return;
-    setState(() => _testsFuture = _loadTests());
+    setState(() { _testsFuture = _loadTests(); });
   }
 
   Widget _metric(IconData icon, String value, String label) {

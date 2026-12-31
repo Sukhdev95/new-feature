@@ -190,7 +190,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
 
   Future<void> _refresh() async {
     final future = loadResults();
-    setState(() => resultsFuture = future);
+    setState(() { resultsFuture = future; });
     await future;
   }
 
@@ -207,7 +207,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
                 IconButton(
                   tooltip: appLanguage.text(hi: 'रीफ्रेश करें', en: 'Refresh'),
                   onPressed: () {
-                    setState(() => resultsFuture = loadResults());
+                    setState(() { resultsFuture = loadResults(); });
                   },
                   icon: const Icon(Icons.refresh_rounded),
                 ),
@@ -1081,7 +1081,7 @@ class _MyResultsScreenState extends State<MyResultsScreen> {
             const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: () {
-                setState(() => resultsFuture = loadResults());
+                setState(() { resultsFuture = loadResults(); });
               },
               icon: Icon(Icons.refresh),
               label: Text('Retry'),

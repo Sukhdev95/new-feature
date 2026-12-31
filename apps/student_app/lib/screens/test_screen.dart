@@ -1704,22 +1704,24 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                           final optionId = option['id'] as String;
                           final isSelected = selectedOptionId == optionId;
 
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Material(
                               color: isSelected
                                   ? this.context.tk.primarySoft
                                   : this.context.tk.surface,
-                              border: Border.all(
-                                color: isSelected
-                                    ? this.context.tk.primary
-                                    : this.context.tk.border,
-                                width: isSelected ? 2 : 1,
+                              shape: RoundedRectangleBorder(
+                                side: BorderSide(
+                                  color: isSelected
+                                      ? this.context.tk.primary
+                                      : this.context.tk.border,
+                                  width: isSelected ? 2 : 1,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                              clipBehavior: Clip.antiAlias,
 
-                            // Option Select करने के लिए Radio Group
+                              // Option Select करने के लिए Radio Group
                             child: RadioGroup<String>(
                               groupValue: selectedOptionId,
                               onChanged: (value) {
@@ -1753,6 +1755,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ),
+                            ),
                             ),
                           );
                         }),

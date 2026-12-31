@@ -63,7 +63,7 @@ class _SavedQuestionsScreenState extends State<SavedQuestionsScreen> {
 
   Future<void> _refreshQuestions() async {
     final nextFuture = _bookmarkService.getSavedQuestions();
-    setState(() => savedQuestionsFuture = nextFuture);
+    setState(() { savedQuestionsFuture = nextFuture; });
     await nextFuture;
   }
 
