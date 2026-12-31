@@ -8,6 +8,7 @@ export const VALID_PAGES = [
   'review-queue',
   'review-history',
   'reports',
+  'support-tickets',
 ] as const
 
 export type AdminPage = (typeof VALID_PAGES)[number]
@@ -22,6 +23,7 @@ export const PAGE_TITLES: Record<AdminPage, string> = {
   'review-queue': 'Question Review Queue',
   'review-history': 'Question Review History',
   reports: 'Reported Questions',
+  'support-tickets': 'Support Tickets',
 }
 
 // Admin Dashboard के सभी मुख्य Statistics

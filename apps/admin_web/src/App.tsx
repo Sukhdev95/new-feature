@@ -20,6 +20,7 @@ const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 const QuestionReviewHistoryPage = lazy(() => import('./pages/QuestionReviewHistoryPage'))
 const ReportedQuestionsPage = lazy(() => import('./pages/ReportedQuestionsPage'))
+const SupportTicketsPage = lazy(() => import('./pages/SupportTicketsPage'))
 const QuestionBankAdvanced = lazy(() => import('./pages/QuestionBankAdvanced'))
 
 export default function App() {
@@ -445,6 +446,8 @@ export default function App() {
             />
           ) : selectedPage === 'reports' ? (
             <ReportedQuestionsPage />
+          ) : selectedPage === 'support-tickets' ? (
+            <SupportTicketsPage />
           ) : selectedPage === 'review-history' ? (
             <QuestionReviewHistoryPage />
           ) : (

@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Flag,
   History,
+  LifeBuoy,
   Home,
   LogOut,
   TrendingUp,
@@ -146,6 +147,16 @@ export function Sidebar({
       >
         <Flag size={19} />
         <span>Reported Questions</span>
+      </button>
+
+      <button
+        className={`menu-item ${selectedPage === 'support-tickets' ? 'active' : ''}`}
+        title="Support Tickets"
+        aria-label="Support Tickets"
+        onClick={() => handleSelect('support-tickets')}
+      >
+        <LifeBuoy size={19} />
+        <span>Support Tickets</span>
       </button>
 
       <button className="logout-button" onClick={onLogout}>

@@ -77,6 +77,44 @@ class _AskHelpSheetState extends State<_AskHelpSheet> {
     }
 
     final topicTitle = _topicLabel(_selectedTopic, language);
+
+    // Save ticket directly to Supabase support_feedback when logged in.
+    if (user != null) {
+      final dbCategory = switch (_selectedTopic) {
+        'app_issue' => 'bug',
+        'question_error' => 'question_error',
+        'account_help' => 'account_help',
+        _ => 'suggestion',
+      };
+      try {
+        await Supabase.instance.client.from('support_feedback').insert({
+          'user_id': user.id,
+          'category': dbCategory,
+          'subject': topicTitle,
+          'message': message,
+          'screen_context': 'profile_help_sheet',
+        });
+        if (!mounted) return;
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                language.text(
+                  hi: 'आपका संदेश मिल गया है। टीम जल्द ही इसकी जाँच करेगी।',
+                  en: 'Your ticket has been submitted. Our team will review it soon.',
+                ),
+              ),
+            ),
+          );
+        return;
+      } catch (e) {
+        debugPrint('SUPPORT TICKET INSERT FAILED (falling back to email): $e');
+      }
+    }
+
     final subject = Uri.encodeComponent('[TestKosh Help] $topicTitle');
     final body = Uri.encodeComponent(
       'Category: $topicTitle\n'
