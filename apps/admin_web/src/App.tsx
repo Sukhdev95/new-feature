@@ -18,7 +18,6 @@ const SubjectsTopicsPage = lazy(() => import('./pages/SubjectsTopicsPage'))
 const StudentsPage = lazy(() => import('./pages/StudentsPage'))
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'))
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
-const QuestionReviewHistoryPage = lazy(() => import('./pages/QuestionReviewHistoryPage'))
 const ReportedQuestionsPage = lazy(() => import('./pages/ReportedQuestionsPage'))
 const SupportTicketsPage = lazy(() => import('./pages/SupportTicketsPage'))
 const QuestionBankAdvanced = lazy(() => import('./pages/QuestionBankAdvanced'))
@@ -448,8 +447,6 @@ export default function App() {
             <ReportedQuestionsPage />
           ) : selectedPage === 'support-tickets' ? (
             <SupportTicketsPage />
-          ) : selectedPage === 'review-history' ? (
-            <QuestionReviewHistoryPage />
           ) : (
             <DashboardHome
               stats={stats}

@@ -6,7 +6,6 @@ export const VALID_PAGES = [
   'analytics',
   'notifications',
   'review-queue',
-  'review-history',
   'reports',
   'support-tickets',
 ] as const
@@ -21,7 +20,6 @@ export const PAGE_TITLES: Record<AdminPage, string> = {
   analytics: 'Analytics & Reports',
   notifications: 'Notifications Management',
   'review-queue': 'Question Review Queue',
-  'review-history': 'Question Review History',
   reports: 'Reported Questions',
   'support-tickets': 'Support Tickets',
 }

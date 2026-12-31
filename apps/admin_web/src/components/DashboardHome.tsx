@@ -3,7 +3,6 @@ import {
   BookOpen,
   ClipboardList,
   FileText,
-  History,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
@@ -148,9 +147,6 @@ export function DashboardHome({
             <button type="button" onClick={() => onSelectPage('notifications')}>
               <Bell size={18} /> <span><strong>Notifications</strong><small>Student announcements भेजें</small></span>
             </button>
-            <button type="button" onClick={() => onSelectPage('review-history')}>
-              <History size={18} /> <span><strong>Review History</strong><small>Question verification ऑडिट देखें</small></span>
-            </button>
           </div>
         </div>
 
@@ -174,14 +170,6 @@ export function DashboardHome({
               onClick={() => onSelectPage('review-queue')}
             >
               Review Questions <span aria-hidden="true">→</span>
-            </button>
-            <button
-              type="button"
-              className="dashboard-review-button"
-              onClick={() => onSelectPage('review-history')}
-              style={{ background: 'var(--admin-surface-soft)', color: 'var(--admin-heading)', border: '1px solid var(--admin-border)' }}
-            >
-              Audit History
             </button>
           </div>
         </div>

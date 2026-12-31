@@ -3,7 +3,6 @@ import {
   BookOpen,
   ClipboardList,
   Flag,
-  History,
   LifeBuoy,
   Home,
   LogOut,
@@ -127,16 +126,6 @@ export function Sidebar({
       >
         <Bell size={19} />
         <span>Notifications</span>
-      </button>
-
-      <button
-        className={`menu-item ${selectedPage === 'review-history' ? 'active' : ''}`}
-        title="Review History"
-        aria-label="Review History"
-        onClick={() => handleSelect('review-history')}
-      >
-        <History size={19} />
-        <span>Review History</span>
       </button>
 
       <button
