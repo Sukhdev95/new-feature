@@ -26,22 +26,30 @@ class TestKoshLogo extends StatelessWidget {
       );
     }
 
-    // Sirf emblem dikhane ke liye logo ke upper portion ko crop karein.
+    // Approved PNG (887x887) mein emblem y=125..480 par hai aur wordmark y=490 se start hota hai.
+    // Pehle y=483 (0.5445) ke niche wordmark ko clip karein, phir upar ka blank margin (y=0..120)
+    // hatakar emblem ko vertically center dikhayein — koi text edge niche nahi dikhega.
+    final renderWidth = size * 1.28;
     return SizedBox(
-      width: size,
+      width: renderWidth,
       height: size,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          minWidth: size * 1.7,
-          maxWidth: size * 1.7,
-          minHeight: size * 1.7,
-          maxHeight: size * 1.7,
-          child: Image.asset(
-            'assets/images/testkosh_student_logo.png',
-            width: size * 1.7,
-            height: size * 1.7,
-            fit: BoxFit.contain,
+      child: Center(
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: 0.752,
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: 0.5445,
+                child: Image.asset(
+                  'assets/images/testkosh_student_logo.png',
+                  width: renderWidth,
+                  fit: BoxFit.fitWidth,
+                  semanticLabel: 'TestKosh',
+                ),
+              ),
+            ),
           ),
         ),
       ),

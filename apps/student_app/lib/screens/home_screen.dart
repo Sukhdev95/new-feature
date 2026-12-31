@@ -466,10 +466,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 38,
                   showText: false,
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 6),
                 Transform.translate(
-                  // Logo ke visible center ke saath wordmark ko visually align karein.
-                  offset: const Offset(0, 3),
+                  // Centered emblem ke saath wordmark ko align rakhein.
+                  offset: Offset.zero,
                   child: Text.rich(
                     TextSpan(
                       children: [
