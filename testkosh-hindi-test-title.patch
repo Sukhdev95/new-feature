@@ -1,0 +1,40 @@
+diff --git a/apps/admin_web/src/pages/StudentsPage.tsx b/apps/admin_web/src/pages/StudentsPage.tsx
+index aae0757..568f9ed 100644
+--- a/apps/admin_web/src/pages/StudentsPage.tsx
++++ b/apps/admin_web/src/pages/StudentsPage.tsx
+@@ -45,7 +45,7 @@ type TestAttempt = {
+   obtained_marks: number
+   total_marks: number
+   time_taken_seconds: number
+-  tests: { title: string } | null
++  tests: { title: string; title_hi: string | null; title_en: string | null } | null
+ }
+ 
+ type StudentFilter = 'all' | 'attempted' | 'not-started'
+@@ -148,7 +148,7 @@ export default function StudentsPage() {
+           obtained_marks,
+           total_marks,
+           time_taken_seconds,
+-          tests ( title )
++          tests ( title, title_hi, title_en )
+         `)
+         .eq('user_id', student.student_id)
+         .order('started_at', { ascending: false })
+@@ -340,7 +340,7 @@ export default function StudentsPage() {
+       selectedStudent.full_name || 'Name Not Available',
+       selectedStudent.email || '',
+       selectedStudent.mobile_number || '',
+-      attempt.tests?.title || 'Test',
++      attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Test',
+       attempt.status || 'Unknown',
+       Number(attempt.obtained_marks ?? 0),
+       Number(attempt.total_marks ?? 0),
+@@ -962,7 +962,7 @@ export default function StudentsPage() {
+                 <tbody>
+                   {paginatedAttempts.map((attempt) => (
+                     <tr key={attempt.id}>
+-                      <td><strong>{attempt.tests?.title || 'Test'}</strong></td>
++                      <td><strong>{attempt.tests?.title_hi || attempt.tests?.title_en || attempt.tests?.title || 'Test'}</strong></td>
+                       <td>
+                         <span className={`students-attempt-status ${attempt.status === 'submitted' ? 'is-submitted' : 'is-progress'}`}>
+                           {attempt.status || 'Unknown'}

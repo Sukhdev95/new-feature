@@ -59,6 +59,8 @@ type AccountHistoryRow = {
 }
 type StudentSort = 'newest' | 'most_attempts' | 'name'
 
+const ATTEMPTS_PAGE_SIZE = 10
+
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [search, setSearch] = useState('')
@@ -76,6 +78,7 @@ export default function StudentsPage() {
   const [statusNotice, setStatusNotice] = useState('')
   const [accountHistory, setAccountHistory] = useState<AccountHistoryRow[]>([])
   const [resettingPasswordId, setResettingPasswordId] = useState<string | null>(null)
+  const [attemptsPage, setAttemptsPage] = useState(1)
 
   // Supabase के मौजूदा Admin RPC से Registered Students प्राप्त करें
   async function loadStudents() {
@@ -124,6 +127,7 @@ export default function StudentsPage() {
   async function loadAttempts(student: Student) {
     setSelectedStudent(student)
     setAttempts([])
+    setAttemptsPage(1)
     setAttemptError('')
     setAttemptLoading(true)
 
@@ -255,6 +259,7 @@ export default function StudentsPage() {
     setSelectedStudent(null)
     setConfirmingBlockId(null)
     setAttempts([])
+    setAttemptsPage(1)
     setAccountHistory([])
     setAttemptError('')
   }
@@ -306,6 +311,13 @@ export default function StudentsPage() {
       accuracyPct: totalAnswered > 0 ? (totalCorrect / totalAnswered) * 100 : null,
     }
   }, [attempts])
+
+  const totalAttemptPages = Math.max(1, Math.ceil(attempts.length / ATTEMPTS_PAGE_SIZE))
+  const currentAttemptPage = Math.min(attemptsPage, totalAttemptPages)
+  const paginatedAttempts = useMemo(() => {
+    const start = (currentAttemptPage - 1) * ATTEMPTS_PAGE_SIZE
+    return attempts.slice(start, start + ATTEMPTS_PAGE_SIZE)
+  }, [attempts, currentAttemptPage])
 
   function exportStudentReportCSV() {
     if (!selectedStudent || attempts.length === 0) return
@@ -908,7 +920,11 @@ export default function StudentsPage() {
               <h3>Test Attempts & Results</h3>
               <p>Latest attempts पहले दिखाई जाएँगे।</p>
             </div>
-            <span>{attempts.length} Records</span>
+            <span>
+              {attempts.length > ATTEMPTS_PAGE_SIZE
+                ? `${(currentAttemptPage - 1) * ATTEMPTS_PAGE_SIZE + 1}–${Math.min(currentAttemptPage * ATTEMPTS_PAGE_SIZE, attempts.length)} of ${attempts.length} Records`
+                : `${attempts.length} Records`}
+            </span>
           </div>
 
           {attemptLoading ? (
@@ -944,7 +960,7 @@ export default function StudentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {attempts.map((attempt) => (
+                  {paginatedAttempts.map((attempt) => (
                     <tr key={attempt.id}>
                       <td><strong>{attempt.tests?.title || 'Test'}</strong></td>
                       <td>
@@ -962,6 +978,41 @@ export default function StudentsPage() {
                   ))}
                 </tbody>
               </table>
+              {attempts.length > ATTEMPTS_PAGE_SIZE && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '12px 14px',
+                    borderTop: '1px solid var(--admin-border)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--admin-muted)' }}>
+                    Page {currentAttemptPage} of {totalAttemptPages} ({attempts.length} total attempts)
+                  </span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="students-reset-button"
+                      disabled={currentAttemptPage <= 1}
+                      onClick={() => setAttemptsPage((prev) => Math.max(1, prev - 1))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="students-reset-button"
+                      disabled={currentAttemptPage >= totalAttemptPages}
+                      onClick={() => setAttemptsPage((prev) => Math.min(totalAttemptPages, prev + 1))}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
