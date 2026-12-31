@@ -184,19 +184,27 @@ Deno.serve(async (req: Request) => {
     const newStatus = action === "block" ? "blocked" : "active";
     const now = new Date().toISOString();
 
-    // 9. Save New Student Status
-    const { error: updateError } = await adminClient
-      .from("student_account_status")
-      .upsert({
-        user_id: studentId,
-        status: newStatus,
-        block_reason: action === "block" ? reason || null : null,
-        blocked_at: action === "block" ? now : null,
-        blocked_by: action === "block" ? user.id : null,
-        updated_at: now,
-      });
+    // 9. Save New Student Status (update existing row or insert new row)
+    const statusPayload = {
+      user_id: studentId,
+      status: newStatus,
+      block_reason: action === "block" ? reason || null : null,
+      blocked_at: action === "block" ? now : null,
+      blocked_by: action === "block" ? user.id : null,
+      updated_at: now,
+    };
+
+    const { error: updateError } = currentStatus
+      ? await adminClient
+          .from("student_account_status")
+          .update(statusPayload)
+          .eq("user_id", studentId)
+      : await adminClient
+          .from("student_account_status")
+          .insert(statusPayload);
 
     if (updateError) {
+      console.error("Status save failed:", updateError);
       throw updateError;
     }
 
@@ -211,7 +219,8 @@ Deno.serve(async (req: Request) => {
       if (currentStatus) {
         const { error: rollbackError } = await adminClient
           .from("student_account_status")
-          .upsert(currentStatus);
+          .update(currentStatus)
+          .eq("user_id", studentId);
 
         if (rollbackError) {
           console.error("Status rollback failed:", rollbackError.message);
@@ -227,6 +236,7 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      console.error("Auth ban/unban failed:", authUpdateError);
       throw authUpdateError;
     }
 
@@ -256,9 +266,15 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     console.error("Manage Student Error:", error);
+    const detail =
+      error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message
+        : "";
 
     return jsonResponse({
-      error: "Internal server error while updating student account",
+      error: detail
+        ? `Internal server error while updating student account: ${detail}`
+        : "Internal server error while updating student account",
     }, 500);
   }
 });
