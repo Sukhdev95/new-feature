@@ -32,6 +32,42 @@ class _AskHelpSheetState extends State<_AskHelpSheet> {
   String _selectedTopic = 'app_issue';
   String? _errorText;
   bool _sending = false;
+  List<Map<String, dynamic>> _myTickets = const [];
+  bool _loadingTickets = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMyTickets();
+  }
+
+  Future<void> _loadMyTickets() async {
+    User? user;
+    try {
+      user = Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      user = null;
+    }
+    if (user == null) return;
+
+    setState(() => _loadingTickets = true);
+    try {
+      final rows = await Supabase.instance.client
+          .from('support_feedback')
+          .select('id,category,subject,message,status,admin_note,created_at')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(5);
+      if (!mounted) return;
+      setState(() {
+        _myTickets = (rows as List).cast<Map<String, dynamic>>();
+      });
+    } catch (_) {
+      // Gracefully keep hidden if migration is not applied yet.
+    } finally {
+      if (mounted) setState(() => _loadingTickets = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -293,6 +329,92 @@ class _AskHelpSheetState extends State<_AskHelpSheet> {
                   ),
                 ],
               ),
+              if (_loadingTickets) ...[
+                const SizedBox(height: 16),
+                const LinearProgressIndicator(minHeight: 2),
+              ] else if (_myTickets.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  language.text(hi: 'आपके पिछले संदेश', en: 'My Recent Tickets'),
+                  style: TextStyle(
+                    color: tk.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final ticket in _myTickets) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: tk.surfaceSoft,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: tk.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                (ticket['subject'] ?? '').toString(),
+                                style: TextStyle(
+                                  color: tk.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: ticket['status'] == 'resolved'
+                                    ? tk.primarySoft
+                                    : tk.border.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                switch (ticket['status']) {
+                                  'resolved' => language.text(hi: 'हल हुआ', en: 'Resolved'),
+                                  'in_review' => language.text(hi: 'जाँच में', en: 'In Review'),
+                                  _ => language.text(hi: 'खुला', en: 'Open'),
+                                },
+                                style: TextStyle(
+                                  color: ticket['status'] == 'resolved'
+                                      ? tk.primary
+                                      : tk.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          (ticket['message'] ?? '').toString(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: tk.textSecondary, fontSize: 11.5),
+                        ),
+                        if ((ticket['admin_note'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '${language.text(hi: 'जवाब', en: 'Note')}: ${ticket['admin_note']}',
+                            style: TextStyle(
+                              color: tk.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),

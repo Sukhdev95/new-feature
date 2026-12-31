@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/language_service.dart';
 import 'performance_analytics_screen.dart';
 import 'testkosh_theme.dart';
+import '../widgets/tk_skeleton.dart';
 
 part 'leaderboard/leaderboard_entry.dart';
 part 'leaderboard/leaderboard_widgets.dart';
@@ -463,8 +464,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             ),
             if (_isLoading)
               const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
+                hasScrollBody: true,
+                child: TkSkeletonList(itemCount: 6),
               )
             else if (_errorMessage != null)
               SliverFillRemaining(

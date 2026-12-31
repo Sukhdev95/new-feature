@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
+import '../widgets/tk_skeleton.dart';
 
 import '../services/language_service.dart';
 import '../services/notification_service.dart';
@@ -567,7 +568,7 @@ class _HomeScreenState extends State<HomeScreen> {
       future: dashboardFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const TkSkeletonList(itemCount: 4, showHeroCard: true);
         }
 
         if (snapshot.hasError) {

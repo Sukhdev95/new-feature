@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -911,6 +912,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
   // Current Question को Bookmark या Unbookmark करें
   Future<void> toggleQuestionBookmark(String questionId) async {
+    HapticFeedback.lightImpact();
     final isCurrentlySaved = bookmarkedQuestionIds.contains(questionId);
 
     try {
@@ -951,6 +953,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   Future<void> submitTest(List<Map<String, dynamic>> questions) async {
     // पहले से Submission चल रहा है तो दोबारा Submit न करें
     if (isSubmitting) return;
+    HapticFeedback.lightImpact();
 
     // Submit पर समय freeze करें; RPC/network wait को test time में न जोड़ें।
     final timeTakenSeconds = TestAttemptTiming.calculateSeconds(
@@ -1501,7 +1504,23 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(18),
-                    child: Column(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0.03, 0),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: Column(
+                        key: ValueKey<String>(questionId),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -1588,6 +1607,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               ),
                               onPressed: () {
                                 if (isSubmitting) return;
+                                HapticFeedback.selectionClick();
 
                                 setState(() {
                                   if (isMarkedForReview) {
@@ -1638,6 +1658,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                                 ),
                                 onPressed: () {
                                   if (isSubmitting) return;
+                                  HapticFeedback.selectionClick();
 
                                   setState(() {
                                     selectedAnswers.remove(questionId);
@@ -1690,6 +1711,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               groupValue: selectedOptionId,
                               onChanged: (value) {
                                 if (value == null || isSubmitting) return;
+                                HapticFeedback.selectionClick();
 
                                 setState(() {
                                   selectedAnswers[questionId] = value;
@@ -1721,7 +1743,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                             ),
                           );
                         }),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
