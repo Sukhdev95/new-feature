@@ -234,16 +234,14 @@ export default function QuestionBankTable({
 
                   <td>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {!reviewMode && (
-                        <button
-                          type="button"
-                          className="q-advanced-btn"
-                          onClick={() => onEdit(question.id)}
-                          disabled={loading || importing || reviewing}
-                        >
-                          Edit
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="q-advanced-btn"
+                        onClick={() => onEdit(question.id)}
+                        disabled={loading || importing || reviewing}
+                      >
+                        Edit
+                      </button>
                       <button
                         type="button"
                         className="q-preview-btn"
