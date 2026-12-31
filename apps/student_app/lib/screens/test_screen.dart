@@ -72,6 +72,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
   // Timer में बचा हुआ समय (Seconds में)
   late int remainingSeconds;
+  late final ValueNotifier<int> _remainingSecondsNotifier;
 
   // Countdown Timer का Reference
   Timer? testTimer;
@@ -115,6 +116,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
     // हर नई Entry पर पूरा Timer मिलेगा
     remainingSeconds = widget.durationMinutes * 60;
+    _remainingSecondsNotifier = ValueNotifier<int>(remainingSeconds);
 
     // नया Attempt शुरू करें
     if (widget.resumeAttemptId != null && widget.resumeAttemptId!.isNotEmpty) {
@@ -124,6 +126,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       if (widget.initialReviewIds != null) markedForReview.addAll(widget.initialReviewIds!);
       if (widget.initialRemainingSeconds != null && widget.initialRemainingSeconds! > 0) {
         remainingSeconds = widget.initialRemainingSeconds!;
+        _remainingSecondsNotifier.value = remainingSeconds;
       }
       isAttemptReady = true;
       _attemptStartedAt = DateTime.now();
@@ -218,6 +221,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
         selectedAnswers.addAll(Map<String, String>.from(saved['saved_answers']));
         markedForReview.addAll(List<String>.from(saved['review_ids']));
         remainingSeconds = (saved['remaining_seconds'] as num).toInt();
+        _remainingSecondsNotifier.value = remainingSeconds;
         _attemptStartedAt = DateTime.now().subtract(Duration(
             seconds: widget.durationMinutes * 60 - remainingSeconds));
         _testStopwatch..reset()..start();
@@ -256,6 +260,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       saveQueue = Future.value();
 
       remainingSeconds = widget.durationMinutes * 60;
+      _remainingSecondsNotifier.value = remainingSeconds;
       timeUpDialogShown = false;
       timeWarningShown = false;
 
@@ -513,9 +518,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       }
 
       if (remainingSeconds > 0) {
-        setState(() {
-          remainingSeconds--;
-        });
+        remainingSeconds--;
+        _remainingSecondsNotifier.value = remainingSeconds;
 
         // ठीक 5 मिनट शेष होने पर एक बार Warning दिखाएँ
         if (remainingSeconds == 300 && !timeWarningShown) {
@@ -573,7 +577,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       final updatedRemaining = (totalDuration - elapsed).clamp(0, totalDuration);
 
       if (mounted) {
-        setState(() => remainingSeconds = updatedRemaining);
+        remainingSeconds = updatedRemaining;
+        _remainingSecondsNotifier.value = updatedRemaining;
       }
 
       if (updatedRemaining == 0 && !timeUpDialogShown) {
@@ -609,6 +614,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     testTimer?.cancel();
+    _remainingSecondsNotifier.dispose();
     _questionLanguageHintEntry?.remove();
     _questionLanguageHintEntry = null;
     super.dispose();
@@ -1451,26 +1457,34 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
                               style: TextStyle(color: this.context.tk.onHeader, fontSize: 17, fontWeight: FontWeight.w800),
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: remainingSeconds <= 300 ? this.context.tk.errorSoft : Colors.white.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.timer_rounded, size: 17,
-                                  color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.onHeader),
-                                const SizedBox(width: 6),
-                                Text(
-                                  formatTime(remainingSeconds),
-                                  style: TextStyle(
-                                    color: remainingSeconds <= 300 ? this.context.tk.error : this.context.tk.onHeader,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                          ValueListenableBuilder<int>(
+                            valueListenable: _remainingSecondsNotifier,
+                            builder: (timerContext, secondsLeft, _) {
+                              final isLow = secondsLeft <= 300;
+                              final fg = isLow ? timerContext.tk.error : timerContext.tk.onHeader;
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isLow
+                                      ? timerContext.tk.errorSoft
+                                      : Colors.white.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                              ],
-                            ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.timer_rounded, size: 17, color: fg),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      formatTime(secondsLeft),
+                                      style: TextStyle(
+                                        color: fg,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
