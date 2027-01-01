@@ -145,6 +145,24 @@ class _RevisionQuestionCardState extends State<_RevisionQuestionCard> {
                   widget.isHindi ? 'गलत उत्तर' : 'Incorrect',
                   this.context.tk.error,
                 ),
+              const SizedBox(width: 2),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(
+                  Icons.flag_outlined,
+                  size: 18,
+                  color: this.context.tk.textSecondary,
+                ),
+                tooltip: widget.isHindi ? 'प्रश्न की रिपोर्ट करें' : 'Report Question',
+                onPressed: () {
+                  final qId = question['question_id']?.toString() ?? '';
+                  if (qId.isNotEmpty) {
+                    showReportQuestionSheet(context, questionId: qId);
+                  }
+                },
+              ),
             ],
           ),
           const SizedBox(height: 10),
