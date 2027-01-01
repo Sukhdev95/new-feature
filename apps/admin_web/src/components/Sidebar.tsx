@@ -19,6 +19,9 @@ type SidebarProps = {
   onLogout: () => void
   isOpen?: boolean
   onClose?: () => void
+  pendingReviews?: number
+  openReports?: number
+  openTickets?: number
 }
 
 export function Sidebar({
@@ -27,6 +30,9 @@ export function Sidebar({
   onLogout,
   isOpen = false,
   onClose,
+  pendingReviews = 0,
+  openReports = 0,
+  openTickets = 0,
 }: SidebarProps) {
   const handleSelect = (page: AdminPage) => {
     onSelectPage(page)
@@ -74,6 +80,11 @@ export function Sidebar({
       >
         <Home size={19} />
         <span>Dashboard</span>
+        {pendingReviews > 0 && (
+          <span className="sidebar-badge sidebar-badge-amber" title={`${pendingReviews} pending review`}>
+            {pendingReviews > 99 ? '99+' : pendingReviews}
+          </span>
+        )}
       </button>
 
       <button
@@ -136,6 +147,11 @@ export function Sidebar({
       >
         <Flag size={19} />
         <span>Reported Questions</span>
+        {openReports > 0 && (
+          <span className="sidebar-badge sidebar-badge-red" title={`${openReports} open reports`}>
+            {openReports > 99 ? '99+' : openReports}
+          </span>
+        )}
       </button>
 
       <button
@@ -146,6 +162,11 @@ export function Sidebar({
       >
         <LifeBuoy size={19} />
         <span>Support Tickets</span>
+        {openTickets > 0 && (
+          <span className="sidebar-badge sidebar-badge-red" title={`${openTickets} open tickets`}>
+            {openTickets > 99 ? '99+' : openTickets}
+          </span>
+        )}
       </button>
 
       <button className="logout-button" onClick={onLogout}>

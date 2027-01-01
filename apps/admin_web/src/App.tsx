@@ -70,6 +70,7 @@ export default function App() {
   const [activityLoading, setActivityLoading] = useState(false)
   const [activityError, setActivityError] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [sidebarBadges, setSidebarBadges] = useState({ openReports: 0, openTickets: 0 })
   const [stats, setStats] = useState<Stats>({
     students: 0,
     subjects: 0,
@@ -246,9 +247,17 @@ export default function App() {
           .from('question_quality_reviews')
           .select('*', { count: 'exact', head: true })
           .eq('review_status', 'pending'),
+        supabase
+          .from('question_reports')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'open'),
+        supabase
+          .from('support_feedback')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'open'),
       ])
 
-      const failedResult = results.find((result) => result.error)
+      const failedResult = results.slice(0, 6).find((result) => result.error)
       if (failedResult?.error) {
         console.error('Dashboard Statistics Error:', failedResult.error)
         setMessage('Statistics Load नहीं हुए। Supabase permissions जाँचें।')
@@ -262,6 +271,10 @@ export default function App() {
         questions: results[3].count ?? 0,
         attempts: results[4].count ?? 0,
         pendingReviews: results[5].count ?? 0,
+      })
+      setSidebarBadges({
+        openReports: results[6].error ? 0 : (results[6].count ?? 0),
+        openTickets: results[7].error ? 0 : (results[7].count ?? 0),
       })
 
       if (showSuccessMessage) {
@@ -386,6 +399,9 @@ export default function App() {
         onLogout={handleLogout}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
+        pendingReviews={stats.pendingReviews}
+        openReports={sidebarBadges.openReports}
+        openTickets={sidebarBadges.openTickets}
       />
 
       <main className="dashboard-main">
