@@ -460,7 +460,7 @@ export default function App() {
               onComplete={() => void loadStats()}
             />
           ) : selectedPage === 'reports' ? (
-            <ReportedQuestionsPage />
+            <ReportedQuestionsPage onUpdated={() => void loadStats()} />
           ) : selectedPage === 'support-tickets' ? (
             <SupportTicketsPage />
           ) : (
