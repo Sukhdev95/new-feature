@@ -69,17 +69,32 @@ class _RevisionScreenState extends State<RevisionScreen> {
   Future<void> _reload() async {
     final nextFuture = loadRevision();
     setState(() {
-      _sessionImprovedItems.clear();
       revisionFuture = nextFuture;
     });
-    await nextFuture;
+    final fresh = await nextFuture;
+    if (!mounted) return;
+    // Server से नया डेटा आने के बाद ही केवल वही items हटाएँ जो server पर भी mastered हैं।
+    final serverMasteredIds = <String>{
+      for (final item in List<Map<String, dynamic>>.from(fresh['mastered_items'] ?? []))
+        if ((item['question_id']?.toString() ?? '').isNotEmpty)
+          item['question_id'].toString(),
+      for (final item in List<Map<String, dynamic>>.from(fresh['items'] ?? []))
+        if (item['revision_status'] == 'mastered' &&
+            (item['question_id']?.toString() ?? '').isNotEmpty)
+          item['question_id'].toString(),
+    };
+    setState(() {
+      _sessionImprovedItems.removeWhere((id, _) => serverMasteredIds.contains(id));
+    });
   }
 
   void _markSessionImproved(Map<String, dynamic> question) {
     final qId = question['question_id']?.toString() ?? '';
     if (qId.isEmpty || _sessionImprovedItems.containsKey(qId)) return;
+    final updated = Map<String, dynamic>.from(question);
+    updated['revision_status'] = 'mastered';
     setState(() {
-      _sessionImprovedItems[qId] = Map<String, dynamic>.from(question);
+      _sessionImprovedItems[qId] = updated;
     });
   }
 
@@ -179,24 +194,62 @@ class _RevisionScreenState extends State<RevisionScreen> {
           final allItems = List<Map<String, dynamic>>.from(data['items'] ?? []);
           final serverMasteredItems =
               List<Map<String, dynamic>>.from(data['mastered_items'] ?? []);
-          final wrongCount = (data['wrong_count'] as num?)?.toInt() ?? 0;
-          final unansweredCount =
+          final serverWrongIds = allItems
+              .where((item) =>
+                  item['revision_status'] != 'unanswered' &&
+                  item['revision_status'] != 'mastered')
+              .map((item) => item['question_id']?.toString() ?? '')
+              .toSet();
+          final serverUnansweredIds = allItems
+              .where((item) => item['revision_status'] == 'unanswered')
+              .map((item) => item['question_id']?.toString() ?? '')
+              .toSet();
+          final improvedFromWrong =
+              _sessionImprovedItems.keys.where(serverWrongIds.contains).length;
+          final improvedFromUnanswered = _sessionImprovedItems.keys
+              .where(serverUnansweredIds.contains)
+              .length;
+          final serverMasteredIds = <String>{
+            for (final item in serverMasteredItems)
+              if ((item['question_id']?.toString() ?? '').isNotEmpty)
+                item['question_id'].toString(),
+            for (final item in allItems)
+              if (item['revision_status'] == 'mastered' &&
+                  (item['question_id']?.toString() ?? '').isNotEmpty)
+                item['question_id'].toString(),
+          };
+          final extraImprovedCount = _sessionImprovedItems.keys
+              .where((id) => !serverMasteredIds.contains(id))
+              .length;
+
+          final rawWrongCount = (data['wrong_count'] as num?)?.toInt() ?? 0;
+          final rawUnansweredCount =
               (data['unanswered_count'] as num?)?.toInt() ?? 0;
+          final wrongCount = (rawWrongCount - improvedFromWrong).clamp(0, rawWrongCount);
+          final unansweredCount = (rawUnansweredCount - improvedFromUnanswered)
+              .clamp(0, rawUnansweredCount);
           final baseMasteredCount =
               (data['mastered_count'] as num?)?.toInt() ?? 0;
-          final masteredCount = baseMasteredCount + _sessionImprovedItems.length;
+          final masteredCount = baseMasteredCount + extraImprovedCount;
 
           // चुने हुए Hero / Chip Filter के अनुसार तुरंत (बिना Network Reload) प्रश्न छाँटें।
           final List<Map<String, dynamic>> items;
           if (selectedFilter == 'wrong') {
             items = allItems
-                .where((item) =>
-                    item['revision_status'] != 'unanswered' &&
-                    item['revision_status'] != 'mastered')
+                .where((item) {
+                  final id = item['question_id']?.toString() ?? '';
+                  return item['revision_status'] != 'unanswered' &&
+                      item['revision_status'] != 'mastered' &&
+                      !_sessionImprovedItems.containsKey(id);
+                })
                 .toList();
           } else if (selectedFilter == 'unanswered') {
             items = allItems
-                .where((item) => item['revision_status'] == 'unanswered')
+                .where((item) {
+                  final id = item['question_id']?.toString() ?? '';
+                  return item['revision_status'] == 'unanswered' &&
+                      !_sessionImprovedItems.containsKey(id);
+                })
                 .toList();
           } else if (selectedFilter == 'mastered') {
             final combined = <String, Map<String, dynamic>>{};
@@ -215,7 +268,10 @@ class _RevisionScreenState extends State<RevisionScreen> {
             }
             items = combined.values.toList();
           } else {
-            items = allItems;
+            items = allItems.map((item) {
+              final id = item['question_id']?.toString() ?? '';
+              return _sessionImprovedItems[id] ?? item;
+            }).toList();
           }
 
           // Subject और Topic विकल्प वर्तमान Queue के वास्तविक Data से बनें।
