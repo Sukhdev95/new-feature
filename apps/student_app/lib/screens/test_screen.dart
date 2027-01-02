@@ -203,8 +203,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final storageKey =
           'testkosh_submission_${currentUser.id}_${widget.testId}';
+      final backupAnswersKey =
+          'testkosh_answers_backup_${currentUser.id}_${widget.testId}';
 
       await prefs.setString(storageKey, idempotencyKey);
+      await prefs.setString(backupAnswersKey, jsonEncode(selectedAnswers));
 
       if (!mounted) return;
 
@@ -1061,6 +1064,7 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       // इससे अगली बार Test देने पर नई Key Generate होगी।
       try {
         await prefs.remove(storageKey);
+        await prefs.remove(backupAnswersKey);
       } catch (storageError) {
         // Key Clear न हो पाने पर भी सफल Attempt को दोबारा Submit न मानें।
         debugPrint('Submission Key Clear Error: $storageError');
@@ -1092,8 +1096,51 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
           isSubmitting = false;
         });
 
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Submission Error: $error')));
+        final language = LanguageService.of(context);
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.wifi_off_rounded, color: context.tk.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    language.text(
+                      hi: 'सबमिट नहीं हो सका',
+                      en: 'Submission Failed',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              language.text(
+                hi: 'आपके सभी उत्तर फोन में सुरक्षित हैं। कृपया इंटरनेट कनेक्शन जाँचें और "दोबारा सबमिट करें" पर टैप करें।',
+                en: 'All your answers are safely saved on this device. Please check your internet connection and tap Retry Submit.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  language.text(hi: 'वापस जाएँ', en: 'Back'),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  submitTest(questions);
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(
+                  language.text(hi: 'दोबारा सबमिट करें', en: 'Retry Submit'),
+                ),
+              ),
+            ],
+          ),
+        );
       }
     }
   }

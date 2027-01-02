@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/language_service.dart';
+import '../widgets/exam_syllabus_sheet.dart';
 import 'test_instructions_screen.dart';
 import 'testkosh_theme.dart';
 
@@ -446,6 +447,31 @@ class _TestCategoryScreenState extends State<TestCategoryScreen> {
                 language.text(hi: widget.titleHindi, en: widget.titleEnglish),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
+          actions: widget.testType == 'pyq' && _selectedExamKey != null
+              ? [
+                  TextButton.icon(
+                    onPressed: () => showExamSyllabusSheet(
+                      context,
+                      examKey: _selectedExamKey!,
+                      examLabel: _selectedExamLabel ?? _selectedExamKey!,
+                    ),
+                    icon: Icon(
+                      Icons.menu_book_rounded,
+                      size: 18,
+                      color: context.tk.accent,
+                    ),
+                    label: Text(
+                      language.text(hi: 'सिलेबस', en: 'Syllabus'),
+                      style: TextStyle(
+                        color: context.tk.accent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ]
+              : null,
           backgroundColor: context.tk.surface,
           foregroundColor: context.tk.primary,
           elevation: 0,

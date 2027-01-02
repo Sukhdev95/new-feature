@@ -5,6 +5,7 @@ import 'testkosh_theme.dart';
 
 // App की चुनी हुई Hindi/English भाषा के लिए
 import '../services/language_service.dart';
+import 'test_instructions_screen.dart';
 
 
 
@@ -481,6 +482,7 @@ class _PerformanceAnalyticsScreenState
       final subject = grouped.putIfAbsent(
         subjectName,
         () => {
+          'subject_id': item['subject_id']?.toString(),
           'subject_name': subjectName,
           'total_answer_records': 0,
           'correct_answers': 0,
@@ -553,15 +555,96 @@ class _PerformanceAnalyticsScreenState
     return available.isEmpty ? null : available.last;
   }
 
+  bool _isLaunchingWeakPractice = false;
+
+  Future<void> _practiceWeakSubject(Map<String, dynamic> item) async {
+    if (_isLaunchingWeakPractice) return;
+    final language = LanguageService.of(context);
+    final subjectName = item['subject_name']?.toString() ?? '';
+    String? subjectId = item['subject_id']?.toString();
+
+    setState(() => _isLaunchingWeakPractice = true);
+    try {
+      final supabase = Supabase.instance.client;
+      if ((subjectId == null || subjectId.isEmpty) && subjectName.isNotEmpty) {
+        final subjectRow = await supabase
+            .from('subjects')
+            .select('id')
+            .ilike('name', subjectName)
+            .eq('is_active', true)
+            .limit(1)
+            .maybeSingle();
+        subjectId = subjectRow?['id']?.toString();
+      }
+
+      final rpcResult = await supabase.rpc(
+        'create_quick_mix_test',
+        params: {
+          'p_subject_id': subjectId,
+          'p_topic_id': null,
+          'p_origin': 'both',
+          'p_question_count': 10,
+        },
+      );
+
+      final rows = rpcResult is List ? rpcResult : [rpcResult];
+      if (rows.isEmpty || rows.first == null) {
+        throw Exception('No practice test created');
+      }
+      final test = Map<String, dynamic>.from(rows.first as Map);
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TestInstructionsScreen(
+            testId: test['test_id'].toString(),
+            testTitle: subjectName.isNotEmpty
+                ? '$subjectName (${test['total_questions']} Qs)'
+                : test['title']?.toString() ?? 'Quick Mix',
+            examName: language.text(hi: 'कमज़ोर विषय अभ्यास', en: 'Weak Subject Practice'),
+            description: language.text(
+              hi: 'आपके कमज़ोर विषय को मज़बूत करने के लिए तैयार त्वरित अभ्यास सेट।',
+              en: 'Targeted quick practice set to strengthen your weak subject.',
+            ),
+            durationMinutes: (test['duration_minutes'] as num?)?.toInt() ?? 10,
+            totalQuestions: (test['total_questions'] as num?)?.toInt() ?? 10,
+            totalMarks: (test['total_marks'] as num?)?.toInt() ?? 10,
+            negativeMarking: false,
+            negativeMarks: 0,
+            testType: 'mixed_test',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            language.text(
+              hi: 'इस विषय के लिए त्वरित अभ्यास शुरू नहीं हो सका।',
+              en: 'Could not start quick practice for this subject.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLaunchingWeakPractice = false);
+      }
+    }
+  }
+
   // Strongest और Weakest Subject का Insight Card
   Widget _learningInsightCard(
     String title,
     Map<String, dynamic> item,
     Color color,
-    IconData icon,
-  ) {
+    IconData icon, {
+    bool showPracticeAction = false,
+  }) {
     final accuracy =
         (item['accuracy_percentage'] as num).toDouble();
+    final language = LanguageService.of(context);
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -572,40 +655,77 @@ class _PerformanceAnalyticsScreenState
           color: color.withValues(alpha: 0.35),
         ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.bold,
+          Row(
+            children: [
+              Icon(icon, color: color, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item['subject_name'].toString(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: navy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${accuracy.toStringAsFixed(1)}%',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          if (showPracticeAction) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: orange,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                onPressed: _isLaunchingWeakPractice
+                    ? null
+                    : () => _practiceWeakSubject(item),
+                icon: _isLaunchingWeakPractice
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.bolt_rounded, size: 18),
+                label: Text(
+                  language.text(
+                    hi: 'इस विषय का अभ्यास करें (10 प्रश्न)',
+                    en: 'Practice This Subject (10 Qs)',
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  item['subject_name'].toString(),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: navy,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-          Text(
-            '${accuracy.toStringAsFixed(1)}%',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: color,
-            ),
-          ),
+          ],
         ],
       ),
     );
@@ -1289,6 +1409,7 @@ class _PerformanceAnalyticsScreenState
                                 weakestSubject!,
                                 orange,
                                 Icons.trending_down_rounded,
+                                showPracticeAction: true,
                               ),
                             ],
                           ),
