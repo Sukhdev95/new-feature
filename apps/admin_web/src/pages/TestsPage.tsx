@@ -100,6 +100,7 @@ export default function TestsPage() {
     const { data, error: loadError } = await supabase
       .from('tests')
       .select('*')
+      .neq('test_type', 'mixed_test')
       .order('created_at', { ascending: false })
     if (loadError) {
       setError(loadError.message)

@@ -88,22 +88,43 @@ export default function StudentsPage() {
     setError('')
 
     try {
+      // 1000-row PostgREST सीमा पार करने के लिए सभी पेज क्रम से पढ़ें
+      async function fetchAllRows<T>(
+        table: string,
+        columns: string,
+        orderColumn: string,
+      ): Promise<{ data: T[]; error: Error | null }> {
+        const PAGE_SIZE = 1000
+        const rows: T[] = []
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error: pageError } = await supabase
+            .from(table)
+            .select(columns)
+            .order(orderColumn, { ascending: true })
+            .range(from, from + PAGE_SIZE - 1)
+          if (pageError) return { data: rows, error: pageError }
+          if (data && data.length > 0) rows.push(...(data as T[]))
+          if (!data || data.length < PAGE_SIZE) break
+        }
+        return { data: rows, error: null }
+      }
+
       // Student Directory, Account Status और Short Student Code सुरक्षित रूप से पढ़ें
       const [studentsResult, statusResult, codeResult] = await Promise.all([
         supabase.rpc('get_admin_students'),
-        supabase.from('student_account_status').select('user_id, status'),
-        supabase.from('profiles').select('id, student_code'),
+        fetchAllRows<{ user_id: string; status: string }>('student_account_status', 'user_id, status', 'user_id'),
+        fetchAllRows<{ id: string; student_code: string | null }>('profiles', 'id, student_code', 'id'),
       ])
 
       if (studentsResult.error) throw studentsResult.error
       if (statusResult.error) throw statusResult.error
 
       const statusMap = new Map(
-        (statusResult.data ?? []).map((row) => [row.user_id, row.status]),
+        statusResult.data.map((row) => [row.user_id, row.status]),
       )
       const codeMap = new Map<string, string>(
         !codeResult.error
-          ? ((codeResult.data ?? []) as { id: string; student_code: string | null }[])
+          ? codeResult.data
               .filter((row) => Boolean(row.student_code))
               .map((row) => [row.id, row.student_code as string])
           : [],

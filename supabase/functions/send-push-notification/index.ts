@@ -3,13 +3,30 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const allowedOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 // Browser/Admin Website से आने वाली Request के लिए CORS Settings
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-testkosh-cron-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+function getCorsHeaders(req: Request) {
+  const requestOrigin = (req.headers.get("Origin") || "").trim().replace(/\/+$/, "");
+  let allowOrigin = "*";
+
+  if (allowedOrigins.length > 0) {
+    allowOrigin = allowedOrigins.includes(requestOrigin)
+      ? requestOrigin
+      : allowedOrigins[0];
+  }
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type, x-testkosh-cron-secret",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 
 // Base64 URL Encoding Helper
 function base64UrlEncode(value: Uint8Array | string): string {
@@ -172,6 +189,8 @@ async function sendFcmMessage(
 
 // Edge Function का मुख्य Handler
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -190,6 +209,8 @@ Deno.serve(async (req: Request) => {
   }
 
   let currentStage = "request_start";
+  let supabaseRef: ReturnType<typeof createClient> | null = null;
+  let claimedAnnouncementId: string | null = null;
 
   try {
     currentStage = "load_secrets";
@@ -215,7 +236,7 @@ Deno.serve(async (req: Request) => {
       throw new Error("Firebase Service Account JSON अधूरा है।");
     }
 
-        currentStage = "create_supabase_client";
+    currentStage = "create_supabase_client";
     // Server-side Supabase Client
     const supabase = createClient(supabaseUrl, serviceRoleKey, {
       auth: {
@@ -223,6 +244,7 @@ Deno.serve(async (req: Request) => {
         persistSession: false,
       },
     });
+    supabaseRef = supabase;
 
     currentStage = "authenticate_admin_or_cron";
     // Cron Secret और Admin JWT दोनों में से एक Authentication जरूरी है
@@ -272,12 +294,12 @@ Deno.serve(async (req: Request) => {
 
       // केवल Active Admin को Manual Push की अनुमति
       const { data: admin, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id, is_active, role")
-      .eq("user_id", userData.user.id)
-      .eq("is_active", true)
-      .eq("role", "admin")
-      .maybeSingle();
+        .from("admin_users")
+        .select("user_id, is_active, role")
+        .eq("user_id", userData.user.id)
+        .eq("is_active", true)
+        .eq("role", "admin")
+        .maybeSingle();
 
       if (adminError) {
         console.error("Admin Permission Query Error:", adminError);
@@ -458,27 +480,40 @@ Deno.serve(async (req: Request) => {
         },
       );
     }
+    claimedAnnouncementId = announcementId;
 
     currentStage = "load_target_devices";
-    // Target Students की Device List प्राप्त करें
-    let deviceQuery = supabase
-      .from("student_devices")
-      .select("id, user_id, fcm_token");
-
     // वर्तमान Admin Notifications UI केवल सभी Students को Target करता है।
     // भविष्य में Exam-wise Audience जोड़ने पर उसकी Database Schema और Query अलग से जोड़ें।
     if (announcement.audience_type !== "all") {
       throw new Error("यह Announcement Audience Type अभी समर्थित नहीं है।");
     }
 
-    const { data: devices, error: devicesError } = await deviceQuery;
+    // Supabase PostgREST की 1000-row डिफ़ॉल्ट सीमा पार करने के लिए हर पेज पर नई Query बनाएँ
+    const PAGE_SIZE = 1000;
+    const devices: { id: string; user_id: string; fcm_token: string | null }[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: pageRows, error: devicesError } = await supabase
+        .from("student_devices")
+        .select("id, user_id, fcm_token")
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
 
-    if (devicesError) {
-      throw new Error("Student Devices प्राप्त नहीं हुए।");
+      if (devicesError) {
+        throw new Error("Student Devices प्राप्त नहीं हुए: " + devicesError.message);
+      }
+
+      if (pageRows && pageRows.length > 0) {
+        devices.push(...pageRows);
+      }
+
+      if (!pageRows || pageRows.length < PAGE_SIZE) {
+        break;
+      }
     }
 
     // बिना Device Token वाले Students को छोड़ें
-    const validDevices = (devices ?? []).filter(
+    const validDevices = devices.filter(
       (device) => device.fcm_token,
     );
 
@@ -490,7 +525,7 @@ Deno.serve(async (req: Request) => {
         .from("announcement_push_logs")
         .update({
           status: "failed",
-          total_devices: devices?.length ?? 0,
+          total_devices: devices.length,
           sent_count: 0,
           failed_count: 0,
           completed_at: new Date().toISOString(),
@@ -504,13 +539,14 @@ Deno.serve(async (req: Request) => {
           "No-device Push Log Save नहीं हुआ: " + noDeviceLogError.message,
         );
       }
+      claimedAnnouncementId = null;
 
       return new Response(
         JSON.stringify({
           success: false,
           announcement_id: announcementId,
           message: "कोई Registered FCM Device Token नहीं मिला।",
-          total_devices: devices?.length ?? 0,
+          total_devices: devices.length,
           sent: 0,
           failed: 0,
           status: "failed",
@@ -532,7 +568,7 @@ Deno.serve(async (req: Request) => {
     let failed = 0;
     const invalidDeviceIds: string[] = [];
 
-        currentStage = "send_fcm_messages";
+    currentStage = "send_fcm_messages";
     // 50-50 Devices के बैच में पैरेलल Notification भेजें ताकि Function Timeout न हो
     const BATCH_SIZE = 50;
     const notifTitle = announcement.title_hi || announcement.title_en || "TestKosh";
@@ -545,7 +581,7 @@ Deno.serve(async (req: Request) => {
           sendFcmMessage(
             accessToken,
             serviceAccount.project_id,
-            device.fcm_token,
+            device.fcm_token!,
             notifTitle,
             notifBody,
             announcement.id,
@@ -571,15 +607,18 @@ Deno.serve(async (req: Request) => {
     }
 
     currentStage = "cleanup_invalid_tokens";
-    // Firebase द्वारा Invalid बताए गए Tokens हटाएँ
+    // Firebase द्वारा Invalid बताए गए Tokens हटाएँ (बड़े बैच को 500-500 में बाँटकर)
     if (invalidDeviceIds.length > 0) {
-      const { error: deleteError } = await supabase
-        .from("student_devices")
-        .delete()
-        .in("id", invalidDeviceIds);
+      for (let i = 0; i < invalidDeviceIds.length; i += 500) {
+        const chunk = invalidDeviceIds.slice(i, i + 500);
+        const { error: deleteError } = await supabase
+          .from("student_devices")
+          .delete()
+          .in("id", chunk);
 
-      if (deleteError) {
-        console.error("Invalid Token Cleanup Error:", deleteError);
+        if (deleteError) {
+          console.error("Invalid Token Cleanup Error:", deleteError);
+        }
       }
     }
 
@@ -611,6 +650,8 @@ Deno.serve(async (req: Request) => {
 
     if (logError) {
       console.error("Push Log Update Error:", logError);
+    } else {
+      claimedAnnouncementId = null;
     }
 
     return new Response(
@@ -642,6 +683,23 @@ Deno.serve(async (req: Request) => {
       message: errorMessage,
       stack: errorStack,
     });
+
+    // यदि Claim हो चुका था और आगे त्रुटि आई, तो Log को failed मार्क करें ताकि retry संभव रहे।
+    if (supabaseRef && claimedAnnouncementId) {
+      const { error: failLogError } = await supabaseRef
+        .from("announcement_push_logs")
+        .update({
+          status: "failed",
+          completed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          last_error: `[${currentStage}] ${errorMessage}`,
+        })
+        .eq("announcement_id", claimedAnnouncementId);
+
+      if (failLogError) {
+        console.error("Failed Push Log Rollback Error:", failLogError);
+      }
+    }
 
     return new Response(
       JSON.stringify({

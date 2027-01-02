@@ -66,6 +66,7 @@ class BookmarkService {
   }
 
   // Student के Saved Questions, उनके Options और Subject/Topic नाम प्राप्त करें।
+  // उत्तर व व्याख्या हमेशा Secure RPC (checkSavedQuestionAnswer) से ही जाँची जाती है।
   Future<List<Map<String, dynamic>>> getSavedQuestions() async {
     final user = _supabase.auth.currentUser;
     if (user == null) throw Exception('Please login first.');
@@ -136,44 +137,7 @@ class BookmarkService {
       }
     }
 
-    // यदि RLS अनुमति दे तो उत्तर और व्याख्या भी सुरक्षित रूप से पढ़ें;
-    // अन्यथा छात्र Secure RPC से विकल्प चुनकर उत्तर जाँच सकते हैं।
-    final Map<String, String> correctOptionIds = {};
-    final Map<String, Map<String, dynamic>> explanations = {};
-    try {
-      final answerRows = await _supabase
-          .from('question_answers')
-          .select('question_id, correct_option_id')
-          .inFilter('question_id', questionIds);
-      for (final row in answerRows) {
-        final qid = row['question_id']?.toString();
-        final cid = row['correct_option_id']?.toString();
-        if (qid != null && cid != null && cid.isNotEmpty) {
-          correctOptionIds[qid] = cid;
-        }
-      }
-    } catch (_) {
-      // RLS द्वारा प्रतिबंधित होने पर शांत Fallback
-    }
-
-    try {
-      final explanationRows = await _supabase
-          .from('question_explanations')
-          .select(
-            'question_id, explanation_text, explanation_text_hi, explanation_text_en',
-          )
-          .inFilter('question_id', questionIds);
-      for (final row in explanationRows) {
-        final qid = row['question_id']?.toString();
-        if (qid != null) {
-          explanations[qid] = Map<String, dynamic>.from(row);
-        }
-      }
-    } catch (_) {
-      // RLS द्वारा प्रतिबंधित होने पर शांत Fallback
-    }
-
-    // हर Question में Subject/Topic, Saved Date और optional Answer/Explanation जोड़ें।
+    // हर Question में Subject/Topic और Saved Date जोड़ें।
     final questionMap = <String, Map<String, dynamic>>{};
     for (final question in questions) {
       final questionId = question['id'].toString();
@@ -181,17 +145,16 @@ class BookmarkService {
         question['question_options'] ?? [],
       )..sort((a, b) => ((a['sort_order'] as num?)?.toInt() ?? 0)
           .compareTo((b['sort_order'] as num?)?.toInt() ?? 0));
-      final explanation = explanations[questionId];
 
       questionMap[questionId] = {
         ...question,
         'question_options': options,
         'subject_name': subjectNames[question['subject_id']?.toString()] ?? '',
         'topic_name': topicNames[question['topic_id']?.toString()] ?? '',
-        'correct_option_id': correctOptionIds[questionId],
-        'explanation_text': explanation?['explanation_text'],
-        'explanation_text_hi': explanation?['explanation_text_hi'],
-        'explanation_text_en': explanation?['explanation_text_en'],
+        'correct_option_id': null,
+        'explanation_text': null,
+        'explanation_text_hi': null,
+        'explanation_text_en': null,
       };
     }
 

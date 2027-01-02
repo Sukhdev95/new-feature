@@ -4,14 +4,35 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const deletionEnabled = Deno.env.get("ACCOUNT_DELETION_ENABLED") === "true";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = (Deno.env.get("ALLOWED_ORIGIN") || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
 
-function jsonResponse(data: unknown, status = 200) {
+function getCorsHeaders(req: Request) {
+  const requestOrigin = (req.headers.get("Origin") || "").trim().replace(/\/+$/, "");
+  let allowOrigin = "*";
+
+  if (allowedOrigins.length > 0) {
+    allowOrigin = allowedOrigins.includes(requestOrigin)
+      ? requestOrigin
+      : allowedOrigins[0];
+  }
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  corsHeaders: Record<string, string> = {},
+) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -19,17 +40,21 @@ function jsonResponse(data: unknown, status = 200) {
 }
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
+  const respond = (data: unknown, status = 200) =>
+    jsonResponse(data, status, corsHeaders);
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed" }, 405);
+    return respond({ error: "Method not allowed" }, 405);
   }
 
   // Production audit, deployment and end-to-end QA complete hone tak disabled.
   if (!deletionEnabled) {
-    return jsonResponse({
+    return respond({
       error: "Account deletion is temporarily unavailable. Please contact support.",
       code: "ACCOUNT_DELETION_DISABLED",
     }, 503);
@@ -40,7 +65,7 @@ Deno.serve(async (req: Request) => {
     const accessToken = authHeader.replace(/^Bearer\s+/i, "").trim();
 
     if (!accessToken) {
-      return jsonResponse({ error: "Authentication required." }, 401);
+      return respond({ error: "Authentication required." }, 401);
     }
 
     // Service-role key sirf Edge Function ke server environment mein rahegi.
@@ -55,7 +80,7 @@ Deno.serve(async (req: Request) => {
     } = await adminClient.auth.getUser(accessToken);
 
     if (userError || !user) {
-      return jsonResponse({ error: "Invalid or expired session." }, 401);
+      return respond({ error: "Invalid or expired session." }, 401);
     }
 
     // हाल में login/re-authentication अनिवार्य रखें।
@@ -65,7 +90,7 @@ Deno.serve(async (req: Request) => {
     const fifteenMinutes = 15 * 60 * 1000;
 
     if (!lastSignInAt || Date.now() - lastSignInAt > fifteenMinutes) {
-      return jsonResponse({
+      return respond({
         error: "Please sign in again before deleting your account.",
         code: "RECENT_AUTH_REQUIRED",
       }, 403);
@@ -76,11 +101,11 @@ Deno.serve(async (req: Request) => {
     try {
       body = await req.json();
     } catch {
-      return jsonResponse({ error: "Confirmation is required." }, 400);
+      return respond({ error: "Confirmation is required." }, 400);
     }
 
     if (body?.confirm !== true) {
-      return jsonResponse({
+      return respond({
         error: "Please confirm account deletion.",
         code: "CONFIRMATION_REQUIRED",
       }, 400);
@@ -95,11 +120,11 @@ Deno.serve(async (req: Request) => {
 
     if (adminLookupError) {
       console.error("Admin lookup failed:", adminLookupError.message);
-      return jsonResponse({ error: "Could not verify account type." }, 500);
+      return respond({ error: "Could not verify account type." }, 500);
     }
 
     if (adminRecord) {
-      return jsonResponse({
+      return respond({
         error: "Admin accounts cannot use student account deletion.",
       }, 403);
     }
@@ -111,7 +136,7 @@ Deno.serve(async (req: Request) => {
 
     if (cleanupError) {
       console.error("Account anonymization failed:", cleanupError.message);
-      return jsonResponse({
+      return respond({
         error: "Account data could not be prepared for deletion. No Auth account deletion was performed.",
       }, 500);
     }
@@ -121,18 +146,18 @@ Deno.serve(async (req: Request) => {
 
     if (deleteError) {
       console.error("Auth deletion failed after anonymization:", deleteError.message);
-      return jsonResponse({
+      return respond({
         error: "Your test history has been anonymized, but final account deletion could not complete. Please contact support and retry.",
         code: "AUTH_DELETE_PENDING",
       }, 502);
     }
 
-    return jsonResponse({
+    return respond({
       success: true,
       cleanup: cleanupResult,
     });
   } catch (error) {
     console.error("Delete account function failed:", error);
-    return jsonResponse({ error: "Unexpected server error." }, 500);
+    return respond({ error: "Unexpected server error." }, 500);
   }
 });
