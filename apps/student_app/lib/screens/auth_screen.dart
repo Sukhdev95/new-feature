@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'testkosh_theme.dart';
@@ -20,11 +22,23 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  static const String _googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '',
+  );
+  static bool _googleSignInInitialized = false;
+
   final _nameController = TextEditingController();
   final _mobileController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+
+  final _nameFocus = FocusNode();
+  final _mobileFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _confirmPasswordFocus = FocusNode();
 
   bool _isLogin = true;
   bool _isLoading = false;
@@ -32,6 +46,9 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _showConfirmPassword = false;
   bool _needsEmailConfirmation = false;
   bool _isResendingVerification = false;
+
+  Timer? _resendCooldownTimer;
+  int _resendCooldownSeconds = 0;
 
   Color get navy => context.tk.primary;
   Color get orange => context.tk.accent;
@@ -58,7 +75,97 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  void _startResendCooldown([int seconds = 60]) {
+    _resendCooldownTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _resendCooldownSeconds = seconds);
+    _resendCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldownSeconds = 0);
+      } else {
+        setState(() => _resendCooldownSeconds -= 1);
+      }
+    });
+  }
+
+  bool _isRateLimitError(String rawMessage) {
+    final msg = rawMessage.toLowerCase();
+    return msg.contains('rate limit') ||
+        msg.contains('too many requests') ||
+        msg.contains('for security purposes') ||
+        msg.contains('over_email_send_rate_limit');
+  }
+
   Future<void> _signInWithGoogle() async {
+    final language = LanguageService.of(context);
+
+    // Native Android/iOS in-app Google account picker when Web Client ID is configured.
+    if (!kIsWeb && _googleWebClientId.isNotEmpty) {
+      setState(() => _isLoading = true);
+      try {
+        final googleSignIn = GoogleSignIn.instance;
+        if (!_googleSignInInitialized) {
+          await googleSignIn.initialize(serverClientId: _googleWebClientId);
+          _googleSignInInitialized = true;
+        }
+
+        final googleUser = await googleSignIn.authenticate();
+        final idToken = googleUser.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          throw const AuthException('Google ID token not received.');
+        }
+
+        await Supabase.instance.client.auth.signInWithIdToken(
+          provider: OAuthProvider.google,
+          idToken: idToken,
+        );
+
+        await FcmService.instance.initialize();
+        if (!mounted) return;
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => HomeScreen()),
+          (route) => false,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          FcmService.instance.consumePendingNotificationNavigation();
+        });
+      } on GoogleSignInException catch (error) {
+        if (error.code != GoogleSignInExceptionCode.canceled && mounted) {
+          _showMessage(
+            language.text(
+              hi: 'Google लॉगिन नहीं हो सका। कृपया दोबारा प्रयास करें।',
+              en: 'Google sign-in failed. Please try again.',
+            ),
+          );
+        }
+      } on AuthException catch (error) {
+        if (mounted) {
+          _showMessage(_friendlyAuthError(error.message, language));
+        }
+      } catch (_) {
+        if (mounted) {
+          _showMessage(
+            language.text(
+              hi: 'Google लॉगिन नहीं हो सका। कृपया दोबारा प्रयास करें।',
+              en: 'Google sign-in failed. Please try again.',
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
+      }
+      return;
+    }
+
+    // Safe fallback to OAuth flow when Web Client ID is not configured or on Web.
     _googlePending = true;
     try {
       await Supabase.instance.client.auth.signInWithOAuth(
@@ -67,18 +174,31 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     } catch (_) {
       _googlePending = false;
-      if (mounted) _showMessage('Google login failed. Please try again.');
+      if (mounted) {
+        _showMessage(
+          language.text(
+            hi: 'Google लॉगिन नहीं हो सका। कृपया दोबारा प्रयास करें।',
+            en: 'Google login failed. Please try again.',
+          ),
+        );
+      }
     }
   }
 
   @override
   void dispose() {
     _authSub?.cancel();
+    _resendCooldownTimer?.cancel();
     _nameController.dispose();
     _mobileController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _nameFocus.dispose();
+    _mobileFocus.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
+    _confirmPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -117,13 +237,10 @@ class _AuthScreenState extends State<AuthScreen> {
         en: 'Password must be at least 6 characters long.',
       );
     }
-    if (msg.contains('rate limit') ||
-        msg.contains('too many requests') ||
-        msg.contains('for security purposes') ||
-        msg.contains('over_email_send_rate_limit')) {
+    if (_isRateLimitError(msg)) {
       return language.text(
-        hi: 'बहुत अधिक प्रयास हो गए हैं। कृपया कुछ देर बाद पुनः प्रयास करें।',
-        en: 'Too many attempts. Please wait a moment and try again.',
+        hi: 'बहुत अधिक प्रयास हो गए हैं। कृपया 1 मिनट प्रतीक्षा करें और ईमेल का Spam/Promotions फ़ोल्डर भी जांचें।',
+        en: 'Too many attempts. Please wait 1 minute and check your email Spam/Promotions folder.',
       );
     }
     if (msg.contains('network') ||
@@ -142,6 +259,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _resendVerificationEmail() async {
+    if (_resendCooldownSeconds > 0 || _isResendingVerification) return;
     final language = LanguageService.of(context);
     final email = _emailController.text.trim();
 
@@ -164,15 +282,19 @@ class _AuthScreenState extends State<AuthScreen> {
         emailRedirectTo: 'testkosh://login-callback/',
       );
       if (mounted) {
+        _startResendCooldown(60);
         _showMessage(
           language.text(
-            hi: 'सत्यापन लिंक आपके ईमेल पर दोबारा भेज दिया गया है।',
-            en: 'Verification link has been resent to your email.',
+            hi: 'सत्यापन लिंक आपके ईमेल पर दोबारा भेज दिया गया है। Inbox और Spam दोनों जांचें।',
+            en: 'Verification link resent. Please check both your Inbox and Spam folder.',
           ),
         );
       }
     } on AuthException catch (error) {
       if (mounted) {
+        if (_isRateLimitError(error.message)) {
+          _startResendCooldown(60);
+        }
         _showMessage(_friendlyAuthError(error.message, language));
       }
     } catch (_) {
@@ -283,12 +405,16 @@ class _AuthScreenState extends State<AuthScreen> {
             _isLogin = true;
             _needsEmailConfirmation = true;
           });
+          _startResendCooldown(60);
         }
       }
     } on AuthException catch (error) {
       if (mounted) {
         if (_isLogin && error.message.toLowerCase().contains('email not confirmed')) {
           setState(() => _needsEmailConfirmation = true);
+        }
+        if (_isRateLimitError(error.message)) {
+          _startResendCooldown(60);
         }
         _showMessage(_friendlyAuthError(error.message, language));
       }
@@ -474,6 +600,9 @@ class _AuthScreenState extends State<AuthScreen> {
                     if (!_isLogin) ...[
                       TextFormField(
                         controller: _nameController,
+                        focusNode: _nameFocus,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) => _mobileFocus.requestFocus(),
                         textCapitalization: TextCapitalization.words,
                         decoration: _inputDecoration(
                           label: language.text(hi: 'पूरा नाम', en: 'Full Name'),
@@ -494,6 +623,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       // Mobile Number
                       TextFormField(
                         controller: _mobileController,
+                        focusNode: _mobileFocus,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) => _emailFocus.requestFocus(),
                         keyboardType: TextInputType.phone,
                         maxLength: 10,
                         decoration: _inputDecoration(
@@ -519,6 +651,10 @@ class _AuthScreenState extends State<AuthScreen> {
                     // Email
                     TextFormField(
                       controller: _emailController,
+                      focusNode: _emailFocus,
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+                      autofillHints: const [AutofillHints.email],
                       keyboardType: TextInputType.emailAddress,
                       decoration: _inputDecoration(
                         label: language.text(hi: 'ईमेल पता', en: 'Email Address'),
@@ -542,6 +678,16 @@ class _AuthScreenState extends State<AuthScreen> {
                     // Password
                     TextFormField(
                       controller: _passwordController,
+                      focusNode: _passwordFocus,
+                      textInputAction:
+                          _isLogin ? TextInputAction.done : TextInputAction.next,
+                      onFieldSubmitted: (_) {
+                        if (_isLogin) {
+                          if (!_isLoading) _submitForm();
+                        } else {
+                          _confirmPasswordFocus.requestFocus();
+                        }
+                      },
                       obscureText: !_showPassword,
                       decoration: _inputDecoration(
                         label: language.text(hi: 'पासवर्ड', en: 'Password'),
@@ -575,6 +721,11 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _confirmPasswordController,
+                        focusNode: _confirmPasswordFocus,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) {
+                          if (!_isLoading) _submitForm();
+                        },
                         obscureText: !_showConfirmPassword,
                         decoration: _inputDecoration(
                           label: language.text(
@@ -673,7 +824,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             Align(
                               alignment: Alignment.centerLeft,
                               child: OutlinedButton.icon(
-                                onPressed: _isResendingVerification
+                                onPressed: (_isResendingVerification ||
+                                        _resendCooldownSeconds > 0)
                                     ? null
                                     : _resendVerificationEmail,
                                 icon: _isResendingVerification
@@ -686,10 +838,15 @@ class _AuthScreenState extends State<AuthScreen> {
                                       )
                                     : const Icon(Icons.send_rounded, size: 16),
                                 label: Text(
-                                  language.text(
-                                    hi: 'सत्यापन ईमेल दोबारा भेजें',
-                                    en: 'Resend Verification Email',
-                                  ),
+                                  _resendCooldownSeconds > 0
+                                      ? language.text(
+                                          hi: 'दोबारा भेजें (${_resendCooldownSeconds}s)',
+                                          en: 'Resend in ${_resendCooldownSeconds}s',
+                                        )
+                                      : language.text(
+                                          hi: 'सत्यापन ईमेल दोबारा भेजें',
+                                          en: 'Resend Verification Email',
+                                        ),
                                 ),
                               ),
                             ),

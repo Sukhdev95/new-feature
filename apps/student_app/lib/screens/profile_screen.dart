@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'testkosh_theme.dart';
 
 import 'auth_screen.dart';
@@ -16,6 +16,7 @@ import '../services/language_service.dart';
 import '../widgets/language_selector.dart';
 import '../widgets/theme_selector.dart';
 import '../widgets/delete_account.dart';
+import '../widgets/legal_document_sheet.dart';
 
 // Student की Profile और Logout Screen
 class ProfileScreen extends StatefulWidget {
@@ -660,47 +661,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // GitHub Pages पर प्रकाशित TestKosh Legal Pages खोलें।
-  static const String _legalBaseUrl =
-      'https://sukhdev95.github.io/testkosh-legal/';
-
-  Future<void> _openLegalPage(String page) async {
-    final language = LanguageService.of(context);
-    final uri = Uri.parse('$_legalBaseUrl$page');
-
-    try {
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              language.text(
-                hi: 'पेज नहीं खुल पाया। कृपया बाद में प्रयास करें।',
-                en: 'Could not open the page. Please try again later.',
-              ),
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              language.text(
-                hi: 'पेज खोलने में समस्या आई।',
-                en: 'Unable to open the page.',
-              ),
-            ),
-          ),
-        );
-      }
-    }
-  }
 
   // Logout से पहले Confirmation लेना
   Future<void> logoutStudent() async {
@@ -753,6 +713,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // Supabase से Student का Session समाप्त करना
       try {
         await FlutterLocalNotificationsPlugin().cancel(id: 7001);
+      } catch (_) {}
+      try {
+        await GoogleSignIn.instance.signOut();
       } catch (_) {}
       await supabase.auth.signOut();
 
@@ -1291,8 +1254,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
-                      onTap: () => _openLegalPage('privacy-policy.html'),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted, size: 20),
+                      onTap: () => showLegalDocumentSheet(
+                        context,
+                        type: LegalDocumentType.privacyPolicy,
+                      ),
                     ),
                     Divider(height: 1, color: tk.border),
                     ListTile(
@@ -1304,8 +1270,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      trailing: Icon(Icons.open_in_new_rounded, color: tk.textMuted, size: 18),
-                      onTap: () => _openLegalPage('terms.html'),
+                      trailing: Icon(Icons.chevron_right_rounded, color: tk.textMuted, size: 20),
+                      onTap: () => showLegalDocumentSheet(
+                        context,
+                        type: LegalDocumentType.termsOfUse,
+                      ),
                     ),
                     Divider(height: 1, color: tk.border),
                     ListTile(
