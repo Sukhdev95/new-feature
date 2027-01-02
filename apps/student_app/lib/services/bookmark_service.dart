@@ -174,7 +174,7 @@ class BookmarkService {
     String selectedOptionId,
   ) async {
     final response = await _supabase.rpc(
-      'record_student_revision_answer',
+      'check_saved_question_answer',
       params: {
         'p_question_id': questionId,
         'p_selected_option_id': selectedOptionId,
