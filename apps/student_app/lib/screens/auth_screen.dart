@@ -24,7 +24,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   static const String _googleWebClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',
-    defaultValue: '',
+    defaultValue: '1020515934320-em33tqvgalqmsv7efdgdl8j32dl2pbv7.apps.googleusercontent.com',
   );
   static bool _googleSignInInitialized = false;
 
