@@ -10,6 +10,7 @@ import '../utils/test_attempt_timing.dart';
 
 import 'result_screen.dart';
 import '../services/bookmark_service.dart';
+import '../services/language_service.dart';
 import 'dart:convert';
 import '../widgets/report_question_sheet.dart';
 part 'test/test_screen_grid.dart';
@@ -203,11 +204,8 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final storageKey =
           'testkosh_submission_${currentUser.id}_${widget.testId}';
-      final backupAnswersKey =
-          'testkosh_answers_backup_${currentUser.id}_${widget.testId}';
 
       await prefs.setString(storageKey, idempotencyKey);
-      await prefs.setString(backupAnswersKey, jsonEncode(selectedAnswers));
 
       if (!mounted) return;
 
@@ -1018,8 +1016,11 @@ class _TestScreenState extends State<TestScreen> with WidgetsBindingObserver {
 
       final storageKey =
           'testkosh_submission_${currentUser.id}_${widget.testId}';
+      final backupAnswersKey =
+          'testkosh_answers_backup_${currentUser.id}_${widget.testId}';
 
       await prefs.setString(storageKey, idempotencyKey);
+      await prefs.setString(backupAnswersKey, jsonEncode(selectedAnswers));
 
       // सभी Questions के Answers तैयार करें
       final answers = submissionQuestions.map((question) {
